@@ -1,0 +1,1454 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>EduAI Studio - File Study Space & Skill Lab</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        .notebook-paper {
+            font-family: 'Kalam', 'Segoe Print', cursive;
+            background-color: #fefcf3;
+            background-image:
+                linear-gradient(90deg, transparent 34px, rgba(239, 68, 68, 0.28) 34px, rgba(239, 68, 68, 0.28) 36px, transparent 36px),
+                repeating-linear-gradient(to bottom, transparent 0px, transparent 27px, rgba(59, 130, 246, 0.16) 28px);
+            color: #1e293b;
+            padding-left: 44px !important;
+            line-height: 28px;
+        }
+
+        .notebook-dark {
+            font-family: 'Kalam', 'Segoe Print', cursive;
+            background-color: #0b1224;
+            background-image:
+                linear-gradient(90deg, transparent 32px, rgba(244, 63, 94, 0.22) 32px, rgba(244, 63, 94, 0.22) 34px, transparent 34px),
+                repeating-linear-gradient(to bottom, transparent 0px, transparent 27px, rgba(56, 189, 248, 0.09) 28px);
+            padding-left: 42px !important;
+            line-height: 28px;
+        }
+    </style>
+</head>
+
+<body style="background:#020617;color:#f1f5f9;"
+    class="bg-slate-950 text-slate-100 font-sans h-screen overflow-hidden flex flex-col">
+    <div id="root" class="h-full flex flex-col overflow-hidden">
+        <div
+            style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:sans-serif;color:#94a3b8;">
+            Loading EduAI Studio...</div>
+    </div>
+
+    <script>
+        if (window.location.protocol === "file:") {
+            fetch("http://127.0.0.1:8000/api/health")
+                .then(function (r) { if (r.ok) window.location.replace("http://127.0.0.1:8000"); })
+                .catch(function () { });
+        }
+        window.addEventListener("error", function (e) {
+            var r = document.getElementById("root");
+            if (r && r.innerText.indexOf("Loading EduAI Studio") !== -1) {
+                r.innerHTML = '<div style="padding:24px;font-family:monospace;color:#f87171;background:#020617;height:100vh;"><h2 style="color:#fff">Frontend Error</h2><pre>' + (e.message || e) + '</pre></div>';
+            }
+        });
+    </script>
+
+    <script type="text/babel">
+        const API_BASE = "http://127.0.0.1:8000";
+        const TICK = String.fromCharCode(96);
+        const FENCE = TICK + TICK + TICK;
+        const FENCE_REGEX = new RegExp("(" + FENCE + "[\\s\\S]*?" + FENCE + ")", "g");
+        const INLINE_REGEX = new RegExp("(\\[[^\\]]+\\]\\(https?:\\/\\/[^\\s)]+\\)|https?:\\/\\/[^\\s)]+|\\*\\*[^*]+\\*\\*|" + TICK + "[^" + TICK + "]+" + TICK + ")", "g");
+
+        const LANGUAGES = [
+            { code: "en", label: "English" }, { code: "te", label: "Telugu (తెలుగు)" },
+            { code: "hi", label: "Hindi (हिन्दी)" }, { code: "ta", label: "Tamil (தமிழ்)" },
+            { code: "kn", label: "Kannada (ಕನ್ನಡ)" }, { code: "ml", label: "Malayalam (മലയാളം)" },
+            { code: "mr", label: "Marathi (मराठी)" }, { code: "bn", label: "Bengali (বাংলা)" },
+            { code: "gu", label: "Gujarati (ગુજરાતી)" }, { code: "es", label: "Spanish" },
+            { code: "fr", label: "French" }, { code: "de", label: "German" }
+        ];
+
+        const PRESET_SKILLS = ["Python Programming", "Java & DSA", "Java & Spring Boot", "React & Frontend Dev", "SQL & Databases", "AI / ML & RAG"];
+
+        const STARTER_TEMPLATES = {
+            python: "# Code along with the tutorial!\ndef greet(name):\n    return f\"Let's master this skill, {name}!\"\n\nprint(greet(\"Developer\"))\n",
+            java: "public class Main {\n    public static void main(String[] args) {\n        System.out.println(\"Java Playground Ready!\");\n    }\n}\n",
+            javascript: "const skills = [\"DSA\", \"React\", \"Backend\"];\nconsole.log(\"Learning:\", skills.join(\" -> \"));\n",
+            web: "<!DOCTYPE html>\n<html><head><style>body{font-family:sans-serif;background:#0f172a;color:#e2e8f0;display:grid;place-items:center;height:90vh;margin:0}.card{background:#1e293b;border:1px solid #38bdf8;padding:20px 28px;border-radius:14px;text-align:center}button{background:#2563eb;color:#fff;border:none;padding:8px 16px;border-radius:8px;cursor:pointer;margin-top:10px}</style></head><body><div class=\"card\"><h2>Live Preview</h2><p id=\"m\">Click to test JS!</p><button onclick=\"document.getElementById('m').innerText='Interactive JS works!'\">Click Me</button></div></body></html>"
+        };
+
+        function extractYouTubeId(input) {
+            if (!input) return "";
+            const t = input.trim();
+            if (/^[A-Za-z0-9_-]{11}$/.test(t)) return t;
+            const m = t.match(/(?:v=|\/embed\/|\/shorts\/|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+            return m ? m[1] : "";
+        }
+
+        function getPlaylistSpace(pl) {
+            if (pl && (pl.space === "file" || pl.space === "skill")) return pl.space;
+            const title = ((pl && pl.title) || "").toUpperCase();
+            const skill = ((pl && pl.skill) || "").toLowerCase();
+            if (title.startsWith("UNIT ") || title.startsWith("ALL UNITS") || skill.includes(".pdf") || skill.includes("pdf study")) return "file";
+            return "skill";
+        }
+
+        function renderInline(text, lightPaper) {
+            return text.split(INLINE_REGEX).map((part, idx) => {
+                if (!part) return null;
+                const md = part.match(/^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/);
+                if (md) return <a key={idx} href={md[2]} target="_blank" rel="noopener noreferrer" className={lightPaper ? "text-blue-700 hover:text-blue-900 underline font-semibold" : "text-sky-400 hover:text-sky-300 underline font-medium"}>{md[1]}</a>;
+                if (/^https?:\/\/[^\s)]+$/.test(part)) return <a key={idx} href={part} target="_blank" rel="noopener noreferrer" className={lightPaper ? "text-blue-700 underline break-all" : "text-sky-400 hover:text-sky-300 underline break-all"}>{part}</a>;
+                if (part.startsWith("**") && part.endsWith("**")) return <strong key={idx} className={lightPaper ? "text-slate-950 font-bold" : "text-white font-semibold"}>{part.slice(2, -2)}</strong>;
+                if (part.startsWith(TICK) && part.endsWith(TICK)) return <code key={idx} className={lightPaper ? "bg-amber-100 text-rose-800 px-1.5 py-0.5 rounded font-mono text-[12px]" : "bg-slate-900 text-emerald-300 px-1.5 py-0.5 rounded font-mono text-[11px]"}>{part.slice(1, -1)}</code>;
+                return part;
+            });
+        }
+
+        function MarkdownText({ text, lightPaper }) {
+            const [copiedIdx, setCopiedIdx] = React.useState(null);
+            if (!text) return null;
+            return (
+                <div className={lightPaper ? "space-y-1.5 text-[15px] leading-[28px] text-slate-800" : "space-y-1.5 text-xs leading-relaxed"}>
+                    {text.split(FENCE_REGEX).map((seg, sIdx) => {
+                        if (seg.startsWith(FENCE) && seg.endsWith(FENCE)) {
+                            const inner = seg.slice(3, -3);
+                            const nl = inner.indexOf("\n");
+                            const langLabel = nl > -1 ? inner.slice(0, nl).trim() : "code";
+                            const codeBody = (nl > -1 ? inner.slice(nl + 1) : inner).trim();
+                            return (
+                                <div key={sIdx} className="bg-slate-950 border border-slate-700/80 rounded-xl overflow-hidden my-2 font-sans">
+                                    <div className="px-2.5 py-1 bg-slate-900 border-b border-slate-800 flex justify-between text-[10px] text-slate-400">
+                                        <span className="uppercase font-mono">{langLabel || "code"}</span>
+                                        <button onClick={() => { if (navigator.clipboard) navigator.clipboard.writeText(codeBody); setCopiedIdx(sIdx); setTimeout(() => setCopiedIdx(null), 1500); }} className="text-blue-400 hover:text-blue-300">
+                                            {copiedIdx === sIdx ? "✓ Copied" : "Copy"}
+                                        </button>
+                                    </div>
+                                    <pre className="p-2.5 overflow-x-auto font-mono text-[11px] text-emerald-300 leading-relaxed">{codeBody}</pre>
+                                </div>
+                            );
+                        }
+                        return seg.split("\n").map((line, lIdx) => {
+                            const t = line.trim();
+                            if (!t) return <div key={sIdx + "-" + lIdx} className="h-1"></div>;
+                            if (/^#{1,6}\s+/.test(t)) return <div key={sIdx + "-" + lIdx} className={lightPaper ? "font-bold text-blue-900 text-[17px] pt-1 underline decoration-amber-400/80 decoration-2 underline-offset-4" : "font-bold text-blue-300 text-[13px] pt-1.5"}>{renderInline(t.replace(/^#{1,6}\s+/, ""), lightPaper)}</div>;
+                            if (/^[-*•]\s+/.test(t)) return <div key={sIdx + "-" + lIdx} className="flex items-start gap-2 pl-1"><span className={lightPaper ? "text-rose-600 font-bold" : "text-emerald-400 mt-0.5"}>•</span><span className="flex-1">{renderInline(t.replace(/^[-*•]\s+/, ""), lightPaper)}</span></div>;
+                            const num = t.match(/^(\d+\.)\s+(.*)/);
+                            if (num) return <div key={sIdx + "-" + lIdx} className="flex items-start gap-2 pl-1"><span className={lightPaper ? "text-blue-800 font-bold shrink-0" : "text-blue-400 font-semibold shrink-0"}>{num[1]}</span><span className="flex-1">{renderInline(num[2], lightPaper)}</span></div>;
+                            return <p key={sIdx + "-" + lIdx}>{renderInline(t, lightPaper)}</p>;
+                        });
+                    })}
+                </div>
+            );
+        }
+
+        function AuthScreen({ onAuthenticated }) {
+            const [mode, setMode] = React.useState("login");
+            const [fullName, setFullName] = React.useState("");
+            const [email, setEmail] = React.useState("");
+            const [password, setPassword] = React.useState("");
+            const [showPw, setShowPw] = React.useState(false);
+            const [error, setError] = React.useState("");
+            const [submitting, setSubmitting] = React.useState(false);
+
+            const handleSubmit = async (e) => {
+                e.preventDefault();
+                setError("");
+                setSubmitting(true);
+                try {
+                    const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+                    const body = mode === "register" ? { full_name: fullName, email, password } : { email, password };
+                    const res = await fetch(API_BASE + endpoint, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(body)
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.detail || "Authentication failed");
+                    onAuthenticated(data.token, data.user);
+                } catch (err) {
+                    setError(err.message);
+                } finally {
+                    setSubmitting(false);
+                }
+            };
+
+            return (
+                <div className="h-screen w-screen bg-slate-950 flex items-center justify-center p-4">
+                    <div className="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl p-7 shadow-2xl space-y-6">
+                        <div className="text-center space-y-2">
+                            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-emerald-500 text-white shadow-lg">
+                                <i className="fa-solid fa-graduation-cap text-xl"></i>
+                            </div>
+                            <h1 className="text-xl font-bold text-white">EduAI <span className="text-emerald-400">Studio</span></h1>
+                            <p className="text-xs text-slate-400">Personal File Study Space, Tech Skill Lab & Progress Tracker</p>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+                            <button type="button" onClick={() => { setMode("login"); setError(""); }} className={"py-2 rounded-lg font-semibold transition " + (mode === "login" ? "bg-blue-600 text-white" : "text-slate-400 hover:text-white")}>Sign In</button>
+                            <button type="button" onClick={() => { setMode("register"); setError(""); }} className={"py-2 rounded-lg font-semibold transition " + (mode === "register" ? "bg-emerald-600 text-white" : "text-slate-400 hover:text-white")}>Create Account</button>
+                        </div>
+
+                        {error && (
+                            <div className="p-3 rounded-xl bg-red-500/15 border border-red-500/40 text-red-300 text-xs">
+                                <i className="fa-solid fa-circle-exclamation mr-1.5"></i>{error}
+                            </div>
+                        )}
+
+                        <form onSubmit={handleSubmit} className="space-y-3.5">
+                            {mode === "register" && (
+                                <div>
+                                    <label className="block text-[11px] font-semibold text-slate-300 mb-1">Full Name</label>
+                                    <input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} placeholder="e.g. Shankar" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-emerald-500" />
+                                </div>
+                            )}
+                            <div>
+                                <label className="block text-[11px] font-semibold text-slate-300 mb-1">Email Address</label>
+                                <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-blue-500" />
+                            </div>
+                            <div>
+                                <label className="block text-[11px] font-semibold text-slate-300 mb-1">Password</label>
+                                <div className="relative">
+                                    <input type={showPw ? "text" : "password"} required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} placeholder="At least 6 characters" className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 pr-10 text-xs text-white focus:outline-none focus:border-blue-500" />
+                                    <button type="button" onClick={() => setShowPw(!showPw)} className="absolute right-3 top-2.5 text-slate-400 hover:text-white text-xs">
+                                        <i className={"fa-solid " + (showPw ? "fa-eye-slash" : "fa-eye")}></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <button type="submit" disabled={submitting} className="w-full bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 text-white font-bold text-xs py-3 rounded-xl shadow-lg transition disabled:opacity-50">
+                                {submitting ? <><i className="fa-solid fa-spinner fa-spin mr-1.5"></i>Please wait...</> : (mode === "register" ? "Create Free Account" : "Sign In to Workspace")}
+                            </button>
+                        </form>
+
+                        <div className="text-center text-[11px] text-slate-500 pt-2 border-t border-slate-800">
+                            <i className="fa-solid fa-database text-emerald-500 mr-1"></i>100% Free Local SQLite + JWT • Data stays private on your machine
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        function Workspace({ token, user, onLogout }) {
+            const authFetch = React.useCallback(async (path, opts) => {
+                const options = Object.assign({}, opts || {});
+                options.headers = Object.assign({}, options.headers || {}, { Authorization: "Bearer " + token });
+                const res = await fetch(API_BASE + path, options);
+                if (res.status === 401) {
+                    onLogout();
+                    throw new Error("Session expired. Please sign in again.");
+                }
+                return res;
+            }, [token, onLogout]);
+
+            const [sidebarOpen, setSidebarOpen] = React.useState(true);
+            const [fileMenuOpen, setFileMenuOpen] = React.useState(true);
+            const [skillMenuOpen, setSkillMenuOpen] = React.useState(true);
+
+            const [activeSpace, setActiveSpace] = React.useState("file");
+            const [lastStudySpace, setLastStudySpace] = React.useState("file");
+            const [fileView, setFileView] = React.useState("topics_video");
+            const [skillView, setSkillView] = React.useState("video_code");
+            const [playlistFilter, setPlaylistFilter] = React.useState("both");
+
+            const [chatOpen, setChatOpen] = React.useState(false);
+            const [chatExpanded, setChatExpanded] = React.useState(false);
+
+            const [selectedLanguages, setSelectedLanguages] = React.useState(["en"]);
+            const [activeLanguage, setActiveLanguage] = React.useState("en");
+            const [level, setLevel] = React.useState("beginner");
+            const [isLangMenuOpen, setIsLangMenuOpen] = React.useState(false);
+
+            const [progressLoaded, setProgressLoaded] = React.useState(false);
+            const [saveBadge, setSaveBadge] = React.useState("Synced");
+            const [savedPlaylists, setSavedPlaylists] = React.useState([]);
+            const [activeFilePlaylistId, setActiveFilePlaylistId] = React.useState(null);
+            const [activeSkillPlaylistId, setActiveSkillPlaylistId] = React.useState(null);
+            const [completedVideos, setCompletedVideos] = React.useState([]);
+            const [completedTopics, setCompletedTopics] = React.useState([]);
+            const [roadmapsMap, setRoadmapsMap] = React.useState({});
+            const [personalNotesMap, setPersonalNotesMap] = React.useState({});
+            const [aiNotesMap, setAiNotesMap] = React.useState({});
+            const [studyMinutes, setStudyMinutes] = React.useState(0);
+            const [resumeBanner, setResumeBanner] = React.useState(null);
+
+            const [importMode, setImportMode] = React.useState("url");
+            const [importSpace, setImportSpace] = React.useState("file");
+            const [playlistUrlInput, setPlaylistUrlInput] = React.useState("");
+            const [playlistNameInput, setPlaylistNameInput] = React.useState("");
+            const [directUrlsInput, setDirectUrlsInput] = React.useState("");
+            const [isImportingPlaylist, setIsImportingPlaylist] = React.useState(false);
+
+            const [fileYtVideo, setFileYtVideo] = React.useState(null);
+            const [skillYtVideo, setSkillYtVideo] = React.useState(null);
+            const [customFileUrl, setCustomFileUrl] = React.useState("");
+            const [customSkillUrl, setCustomSkillUrl] = React.useState("");
+
+            const [notesPanelTab, setNotesPanelTab] = React.useState("ai_notes");
+            const [handwrittenTheme, setHandwrittenTheme] = React.useState("paper");
+            const [isAnalyzingVideo, setIsAnalyzingVideo] = React.useState(false);
+
+            const [skillInput, setSkillInput] = React.useState("Java & DSA");
+            const [activeSkill, setActiveSkill] = React.useState("Java & DSA");
+            const [activeSkillTopic, setActiveSkillTopic] = React.useState("Java DSA Linked List tutorial");
+            const [isLoadingRoadmap, setIsLoadingRoadmap] = React.useState(false);
+            const [skillVideos, setSkillVideos] = React.useState([]);
+            const [isLoadingSkillVideos, setIsLoadingSkillVideos] = React.useState(false);
+            const [splitBottomTab, setSplitBottomTab] = React.useState("playlist");
+            const [roadmapTab, setRoadmapTab] = React.useState("roadmap");
+
+            const [codeLang, setCodeLang] = React.useState("java");
+            const [codeText, setCodeText] = React.useState(STARTER_TEMPLATES.java);
+            const [codeOutput, setCodeOutput] = React.useState("");
+            const [codeError, setCodeError] = React.useState("");
+            const [codeRuntime, setCodeRuntime] = React.useState(null);
+            const [isRunningCode, setIsRunningCode] = React.useState(false);
+            const [challenge, setChallenge] = React.useState(null);
+            const [showHint, setShowHint] = React.useState(false);
+            const [isLoadingChallenge, setIsLoadingChallenge] = React.useState(false);
+
+            const [mentorMessages, setMentorMessages] = React.useState([
+                { sender: "ai", text: "Hey " + user.full_name + "! I'm synced with your **Skill Lab video** and **Code Playground**. Ask anything or click **AI Review**!" }
+            ]);
+            const [mentorInput, setMentorInput] = React.useState("");
+            const [isMentorThinking, setIsMentorThinking] = React.useState(false);
+
+            const [files, setFiles] = React.useState([]);
+            const [activeDocId, setActiveDocId] = React.useState(null);
+            const [isUploading, setIsUploading] = React.useState(false);
+            const [uploadStatus, setUploadStatus] = React.useState("");
+            const [pdfUnits, setPdfUnits] = React.useState([]);
+            const [selectedUnitId, setSelectedUnitId] = React.useState("");
+            const [selectedTopicId, setSelectedTopicId] = React.useState("all");
+            const [unitVideoData, setUnitVideoData] = React.useState(null);
+            const [isLoadingUnitVideos, setIsLoadingUnitVideos] = React.useState(false);
+
+            const [pdfMessages, setPdfMessages] = React.useState([
+                { sender: "ai", text: "Welcome " + user.full_name + "! Upload or select a saved PDF in **Topics + Video**—I'll read every page and link topic-wise YouTube tutorials." }
+            ]);
+            const [pdfInput, setPdfInput] = React.useState("");
+            const [isAskingPdf, setIsAskingPdf] = React.useState(false);
+            const floatingChatEndRef = React.useRef(null);
+
+            const isFileProtocol = window.location.protocol === "file:";
+            const botIsPdf = (activeSpace === "file") || (activeSpace === "playlists" && lastStudySpace === "file");
+
+            const filePlaylists = savedPlaylists.filter(p => getPlaylistSpace(p) === "file");
+            const skillPlaylists = savedPlaylists.filter(p => getPlaylistSpace(p) === "skill");
+            const activeFilePlaylist = filePlaylists.find(p => p.id === activeFilePlaylistId) || filePlaylists[0] || null;
+            const activeSkillPlaylist = skillPlaylists.find(p => p.id === activeSkillPlaylistId) || skillPlaylists[0] || null;
+            const activeRoadmap = roadmapsMap[activeSkill] || null;
+
+            const navigateTo = (space, view) => {
+                setActiveSpace(space);
+                if (space === "file") { setLastStudySpace("file"); if (view) setFileView(view); }
+                else if (space === "skill") { setLastStudySpace("skill"); if (view) setSkillView(view); }
+            };
+
+            React.useEffect(() => {
+                async function initUserWorkspace() {
+                    try {
+                        const [progRes, docRes] = await Promise.all([
+                            authFetch("/api/progress"),
+                            authFetch("/api/pdf/documents")
+                        ]);
+                        if (progRes.ok) {
+                            const data = await progRes.json();
+                            if (Array.isArray(data.saved_playlists)) setSavedPlaylists(data.saved_playlists.map(p => Object.assign({}, p, { space: getPlaylistSpace(p) })));
+                            if (Array.isArray(data.completed_videos)) setCompletedVideos(data.completed_videos);
+                            if (Array.isArray(data.completed_topics)) setCompletedTopics(data.completed_topics);
+                            if (data.roadmaps && typeof data.roadmaps === "object") setRoadmapsMap(data.roadmaps);
+                            if (data.personal_notes && typeof data.personal_notes === "object") setPersonalNotesMap(data.personal_notes);
+                            if (typeof data.study_minutes === "number") setStudyMinutes(data.study_minutes);
+                            if (data.last_session) {
+                                const s = data.last_session;
+                                if (s.activeSkill) { setActiveSkill(s.activeSkill); setSkillInput(s.activeSkill); }
+                                if (s.activeSkillTopic) setActiveSkillTopic(s.activeSkillTopic);
+                                if (s.activeFilePlaylistId) setActiveFilePlaylistId(s.activeFilePlaylistId);
+                                if (s.activeSkillPlaylistId || s.activePlaylistId) setActiveSkillPlaylistId(s.activeSkillPlaylistId || s.activePlaylistId);
+                                if (s.fileYtVideo) setFileYtVideo(s.fileYtVideo);
+                                if (s.skillYtVideo || s.activeYtVideo) setSkillYtVideo(s.skillYtVideo || s.activeYtVideo);
+                                if (!s.fileYtVideo && s.activeYtVideo) setFileYtVideo(s.activeYtVideo);
+                                if (s.aiNotesMap && typeof s.aiNotesMap === "object") setAiNotesMap(s.aiNotesMap);
+                                if (s.codeLang) setCodeLang(s.codeLang);
+                                if (typeof s.codeText === "string" && s.codeText.length > 0) setCodeText(s.codeText);
+                                if (s.level) setLevel(s.level);
+                                if (Array.isArray(s.selectedLanguages) && s.selectedLanguages.length > 0) setSelectedLanguages(s.selectedLanguages);
+                                if (s.activeLanguage) setActiveLanguage(s.activeLanguage);
+                                if (s.activeSkill || s.skillYtVideo || s.activeYtVideo) {
+                                    const v = s.skillYtVideo || s.activeYtVideo;
+                                    setResumeBanner({ skill: s.activeSkill || "Skill Lab", videoTitle: v ? v.title : "" });
+                                }
+                            }
+                        }
+                        if (docRes.ok) {
+                            const docData = await docRes.json();
+                            setFiles(docData.documents || []);
+                            if (docData.active_doc) {
+                                setActiveDocId(docData.active_doc.id);
+                                const uList = docData.active_doc.units || [];
+                                setPdfUnits(uList);
+                                if (uList.length > 0) loadUnitVideos(uList[0].unit_id, selectedLanguages, docData.active_doc.id);
+                            }
+                        }
+                    } catch (e) { console.error(e); }
+                    finally { setProgressLoaded(true); }
+                }
+                initUserWorkspace();
+            }, [user.id]);
+
+            React.useEffect(() => {
+                if (!progressLoaded) return;
+                const timer = setInterval(() => setStudyMinutes(m => m + 1), 60000);
+                return () => clearInterval(timer);
+            }, [progressLoaded]);
+
+            const saveProgressNow = React.useCallback(async () => {
+                if (!progressLoaded) return;
+                setSaveBadge("Saving...");
+                const payload = {
+                    saved_playlists: savedPlaylists, completed_videos: completedVideos, completed_topics: completedTopics,
+                    roadmaps: roadmapsMap, personal_notes: personalNotesMap, study_minutes: studyMinutes,
+                    last_session: {
+                        activeSkill, activeSkillTopic, activeFilePlaylistId, activeSkillPlaylistId,
+                        fileYtVideo, skillYtVideo, activeYtVideo: skillYtVideo || fileYtVideo,
+                        aiNotesMap, codeLang, codeText, level, selectedLanguages, activeLanguage
+                    }
+                };
+                try {
+                    const res = await authFetch("/api/progress", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+                    setSaveBadge(res.ok ? "Saved DB ✓" : "Retry");
+                } catch (e) { setSaveBadge("Offline"); }
+            }, [authFetch, progressLoaded, savedPlaylists, completedVideos, completedTopics, roadmapsMap, personalNotesMap, studyMinutes, activeSkill, activeSkillTopic, activeFilePlaylistId, activeSkillPlaylistId, fileYtVideo, skillYtVideo, aiNotesMap, codeLang, codeText, level, selectedLanguages, activeLanguage]);
+
+            React.useEffect(() => {
+                if (!progressLoaded) return;
+                const t = setTimeout(() => saveProgressNow(), 900);
+                return () => clearTimeout(t);
+            }, [saveProgressNow, progressLoaded]);
+
+            React.useEffect(() => {
+                if (!progressLoaded || activeSpace !== "skill") return;
+                fetchSkillVideos(activeSkillTopic, selectedLanguages, !skillYtVideo);
+            }, [activeSkillTopic, selectedLanguages, activeSpace, progressLoaded]);
+
+            React.useEffect(() => {
+                if (selectedUnitId && pdfUnits.length > 0) loadUnitVideos(selectedUnitId, selectedLanguages, activeDocId);
+            }, [selectedLanguages]);
+
+            React.useEffect(() => {
+                if (floatingChatEndRef.current) floatingChatEndRef.current.scrollIntoView({ behavior: "smooth" });
+            }, [mentorMessages, pdfMessages, isMentorThinking, isAskingPdf, chatOpen, botIsPdf]);
+
+            const toggleLanguage = (code) => {
+                setSelectedLanguages(prev => {
+                    const updated = prev.includes(code) ? (prev.length === 1 ? prev : prev.filter(c => c !== code)) : [...prev, code];
+                    if (!updated.includes(activeLanguage)) setActiveLanguage(updated[0]);
+                    return updated;
+                });
+            };
+
+            const fetchSkillVideos = async (topic, langs, autoSelectFirst) => {
+                setIsLoadingSkillVideos(true);
+                try {
+                    const res = await authFetch("/api/youtube-recommendations?topic=" + encodeURIComponent(topic) + "&languages=" + encodeURIComponent(langs.join(",")) + "&limit=9");
+                    if (!res.ok) throw new Error("Failed");
+                    const list = (await res.json()).videos || [];
+                    setSkillVideos(list);
+                    if (autoSelectFirst && list.length > 0 && !skillYtVideo) setSkillYtVideo(list[0]);
+                } catch (e) { } finally { setIsLoadingSkillVideos(false); }
+            };
+
+            const loadUnitVideos = async (unitId, langs, overrideDocId) => {
+                setSelectedUnitId(unitId);
+                setSelectedTopicId("all");
+                setIsLoadingUnitVideos(true);
+                const dId = overrideDocId || activeDocId;
+                try {
+                    const res = await authFetch("/api/pdf-unit-videos?unit_id=" + encodeURIComponent(unitId) + "&languages=" + encodeURIComponent((langs || selectedLanguages).join(",")) + "&per_topic=3" + (dId ? ("&doc_id=" + dId) : ""));
+                    if (!res.ok) throw new Error("Failed");
+                    setUnitVideoData(await res.json());
+                } catch (err) { console.error(err); }
+                finally { setIsLoadingUnitVideos(false); }
+            };
+
+            const switchSavedDocument = async (docId) => {
+                if (!docId) return;
+                setIsLoadingUnitVideos(true);
+                try {
+                    const res = await authFetch("/api/pdf/select/" + docId, { method: "POST" });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.detail || "Failed");
+                    setActiveDocId(data.id);
+                    const uList = data.units || [];
+                    setPdfUnits(uList);
+                    setUploadStatus("Loaded saved PDF: " + data.filename);
+                    if (uList.length > 0) loadUnitVideos(uList[0].unit_id, selectedLanguages, data.id);
+                } catch (err) { alert("Error: " + err.message); }
+            };
+
+            const handleFileUpload = async (e) => {
+                const uploaded = e.target.files[0];
+                if (!uploaded) return;
+                setIsUploading(true);
+                setUploadStatus("Scanning EVERY page & saving to your account DB...");
+                setPdfUnits([]); setUnitVideoData(null); setSelectedUnitId("");
+                navigateTo("file", "topics_video");
+                const formData = new FormData();
+                formData.append("file", uploaded);
+                try {
+                    const res = await authFetch("/api/upload-pdf", { method: "POST", body: formData });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.detail || "Upload failed");
+                    setActiveDocId(data.id);
+                    setFiles(prev => [{ id: data.id, filename: data.filename, pages: data.indexed_pages, unitsCount: (data.units || []).length }, ...prev.filter(f => f.id !== data.id)]);
+                    setUploadStatus("✓ " + data.message);
+                    const extractedUnits = data.units || [];
+                    setPdfUnits(extractedUnits);
+                    if (extractedUnits.length > 0) loadUnitVideos(extractedUnits[0].unit_id, selectedLanguages, data.id);
+                } catch (err) { setUploadStatus("Error: " + err.message); }
+                finally { setIsUploading(false); e.target.value = ""; }
+            };
+
+            const saveUnitVideosAsPlaylist = () => {
+                if (!unitVideoData || !unitVideoData.topic_groups) return;
+                const flat = [], seen = {};
+                unitVideoData.topic_groups.forEach(g => (g.videos || []).forEach(v => { if (!seen[v.videoId]) { seen[v.videoId] = true; flat.push(v); } }));
+                if (!flat.length) return;
+                const u = unitVideoData.unit || {};
+                const pl = { id: "pl_" + Date.now(), space: "file", title: (u.unit_label || "PDF") + " — " + (u.unit_title || "Study Videos"), skill: unitVideoData.filename || "PDF Study", created_at: new Date().toISOString().split("T")[0], videos: flat };
+                setSavedPlaylists(prev => [pl, ...prev]);
+                setActiveFilePlaylistId(pl.id);
+                setFileYtVideo(flat[0]);
+                navigateTo("file", "video_notes");
+            };
+
+            const sendPdfQuestion = async (questionText) => {
+                if (!questionText.trim() || isAskingPdf) return;
+                setChatOpen(true);
+                setPdfMessages(prev => [...prev, { sender: "user", text: questionText }]);
+                setPdfInput(""); setIsAskingPdf(true);
+                try {
+                    const res = await authFetch("/api/ask-doubt", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ question: questionText, language: activeLanguage, languages: selectedLanguages.join(","), level, active_unit_id: selectedUnitId || "", doc_id: activeDocId, history: pdfMessages.slice(-4) })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.detail || "Failed");
+                    setPdfMessages(prev => [...prev, { sender: "ai", text: data.answer }]);
+                } catch (err) { setPdfMessages(prev => [...prev, { sender: "ai", text: "Error: " + err.message }]); }
+                finally { setIsAskingPdf(false); }
+            };
+
+            const handleImportPlaylist = async (e) => {
+                e.preventDefault();
+                if (importMode === "url" && !playlistUrlInput.trim()) return alert("Paste a YouTube playlist URL.");
+                if (importMode === "direct" && !directUrlsInput.trim()) return alert("Paste YouTube links or upload a file.");
+                setIsImportingPlaylist(true);
+                try {
+                    const res = await authFetch("/api/yt-playlist", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            playlist_url: importMode === "url" ? playlistUrlInput.trim() : "",
+                            raw_urls: importMode === "direct" ? directUrlsInput.trim() : "",
+                            custom_title: playlistNameInput.trim(),
+                            skill: importSpace === "file" ? (files[0] ? files[0].filename : "File Study Space") : activeSkill
+                        })
+                    });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.detail || "Import failed");
+                    const tagged = Object.assign({}, data, { space: importSpace });
+                    setSavedPlaylists(prev => [tagged, ...prev]);
+                    if (importSpace === "file") {
+                        setActiveFilePlaylistId(tagged.id);
+                        if (tagged.videos && tagged.videos.length > 0) setFileYtVideo(tagged.videos[0]);
+                    } else {
+                        setActiveSkillPlaylistId(tagged.id);
+                        if (tagged.videos && tagged.videos.length > 0) setSkillYtVideo(tagged.videos[0]);
+                    }
+                    setPlaylistUrlInput(""); setPlaylistNameInput(""); setDirectUrlsInput("");
+                } catch (err) { alert("Error: " + err.message); }
+                finally { setIsImportingPlaylist(false); }
+            };
+
+            const handleUploadPlaylistFile = (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = (ev) => { setImportMode("direct"); setDirectUrlsInput(String(ev.target.result || "")); if (!playlistNameInput.trim()) setPlaylistNameInput(file.name.replace(/\.(txt|json|csv)$/i, "")); };
+                reader.readAsText(file); e.target.value = "";
+            };
+
+            const deletePlaylist = (plId) => {
+                setSavedPlaylists(prev => prev.filter(p => p.id !== plId));
+                if (activeFilePlaylistId === plId) setActiveFilePlaylistId(null);
+                if (activeSkillPlaylistId === plId) setActiveSkillPlaylistId(null);
+            };
+            const movePlaylistSpace = (plId, newSpace) => setSavedPlaylists(prev => prev.map(p => p.id === plId ? Object.assign({}, p, { space: newSpace }) : p));
+            const toggleVideoCompleted = (vidId) => { if (!vidId) return; setCompletedVideos(prev => prev.includes(vidId) ? prev.filter(id => id !== vidId) : [...prev, vidId]); };
+
+            const bookmarkVideoToSpace = (vid, space) => {
+                if (!vid) return;
+                const bmId = space === "file" ? "pl_file_bookmarks" : "pl_skill_bookmarks";
+                const bmTitle = space === "file" ? "File Study Bookmarks" : "Skill Lab Bookmarks";
+                setSavedPlaylists(prev => {
+                    const f = prev.find(p => p.id === bmId);
+                    if (f) return f.videos.some(v => v.videoId === vid.videoId) ? prev : prev.map(p => p.id === bmId ? Object.assign({}, p, { videos: [...p.videos, vid] }) : p);
+                    return [{ id: bmId, space: space, title: bmTitle, skill: space === "file" ? "PDF Study" : activeSkill, created_at: new Date().toISOString().split("T")[0], videos: [vid] }, ...prev];
+                });
+                if (space === "file") setActiveFilePlaylistId(bmId);
+                else { setActiveSkillPlaylistId(bmId); setSplitBottomTab("playlist"); }
+            };
+
+            const openVideoInSpace = (vid, space, preferredView, plId) => {
+                if (space === "file") { setFileYtVideo(vid); if (plId) setActiveFilePlaylistId(plId); navigateTo("file", preferredView || "video_notes"); }
+                else { setSkillYtVideo(vid); if (plId) setActiveSkillPlaylistId(plId); navigateTo("skill", preferredView || "video_code"); }
+            };
+
+            const handleLoadCustomUrl = (e, space) => {
+                e.preventDefault();
+                const raw = (space === "file" ? customFileUrl : customSkillUrl).trim();
+                if (!raw) return;
+                if (raw.indexOf("list=") !== -1) { setPlaylistUrlInput(raw); setImportMode("url"); setImportSpace(space); if (space === "file") setCustomFileUrl(""); else setCustomSkillUrl(""); setActiveSpace("playlists"); return; }
+                const id = extractYouTubeId(raw);
+                if (!id) return alert("Paste a valid YouTube video/playlist URL or 11-character ID.");
+                const obj = { videoId: id, title: "Custom YouTube Study Video", channel: "YouTube", thumbnail: "https://img.youtube.com/vi/" + id + "/hqdefault.jpg" };
+                if (space === "file") { setFileYtVideo(obj); setCustomFileUrl(""); } else { setSkillYtVideo(obj); setCustomSkillUrl(""); }
+            };
+
+            const generateHandwrittenNotes = async (targetVid) => {
+                const vid = targetVid || fileYtVideo;
+                if (!vid || !vid.videoId) return alert("Select or load a YouTube video in File Study Space first!");
+                setIsAnalyzingVideo(true); setNotesPanelTab("ai_notes");
+                try {
+                    const res = await authFetch("/api/yt-context", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ video_input: vid.videoId, skill: files[0] ? files[0].filename : activeSkill, level, language: activeLanguage }) });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.detail || "Failed");
+                    setFileYtVideo({ videoId: data.videoId, title: data.title, channel: data.channel, thumbnail: "https://img.youtube.com/vi/" + data.videoId + "/hqdefault.jpg" });
+                    setAiNotesMap(prev => { const n = Object.assign({}, prev); n[data.videoId] = data.summary_notes; return n; });
+                } catch (err) { setAiNotesMap(prev => { const n = Object.assign({}, prev); n[vid.videoId] = "Error: " + err.message; return n; }); }
+                finally { setIsAnalyzingVideo(false); }
+            };
+
+            const selectSkillTrack = (skillName) => {
+                setSkillInput(skillName); setActiveSkill(skillName); setActiveSkillTopic(skillName + " full course");
+                const l = skillName.toLowerCase();
+                if (l.includes("java") && !l.includes("script")) { setCodeLang("java"); setCodeText(STARTER_TEMPLATES.java); }
+                else if (l.includes("react") || l.includes("html") || l.includes("frontend") || l.includes("web")) { setCodeLang("web"); setCodeText(STARTER_TEMPLATES.web); }
+                else if (l.includes("javascript") || l.includes("node")) { setCodeLang("javascript"); setCodeText(STARTER_TEMPLATES.javascript); }
+                else { setCodeLang("python"); setCodeText(STARTER_TEMPLATES.python); }
+            };
+
+            const generateRoadmap = async (targetSkill) => {
+                const chosen = (targetSkill || skillInput || "").trim();
+                if (!chosen) return;
+                setActiveSkill(chosen); setIsLoadingRoadmap(true); setRoadmapTab("roadmap");
+                try {
+                    const res = await authFetch("/api/skill-roadmap", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ skill: chosen, level, language: activeLanguage }) });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.detail || "Roadmap failed");
+                    setRoadmapsMap(prev => { const n = Object.assign({}, prev); n[chosen] = data; return n; });
+                } catch (err) { alert("Error: " + err.message); }
+                finally { setIsLoadingRoadmap(false); }
+            };
+
+            const toggleTopicDone = (k) => setCompletedTopics(prev => prev.includes(k) ? prev.filter(x => x !== k) : [...prev, k]);
+            const pickRoadmapTopic = (t) => { setActiveSkillTopic(t.yt_query || (activeSkill + " " + t.title)); setRoadmapTab("discover"); };
+            const handleCodeLanguageChange = (l) => { setCodeLang(l); setCodeText(STARTER_TEMPLATES[l] || ""); setCodeOutput(""); setCodeError(""); setCodeRuntime(null); };
+
+            const runPlaygroundCode = async () => {
+                if (codeLang === "web") return;
+                setIsRunningCode(true); setCodeOutput(""); setCodeError(""); setCodeRuntime(null);
+                try {
+                    const res = await authFetch("/api/run-code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code_language: codeLang, code: codeText }) });
+                    const data = await res.json();
+                    setCodeOutput(data.stdout || ""); setCodeError(data.stderr || ""); setCodeRuntime(data.runtime_ms);
+                } catch (err) { setCodeError("Runner error: " + err.message); }
+                finally { setIsRunningCode(false); }
+            };
+
+            const generateCodingChallenge = async () => {
+                setIsLoadingChallenge(true); setShowHint(false);
+                if (activeSpace !== "skill" || (skillView !== "video_code" && skillView !== "code_lab")) navigateTo("skill", "video_code");
+                try {
+                    const res = await authFetch("/api/skill-challenge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ skill: activeSkill, topic: activeSkillTopic, video_id: skillYtVideo ? skillYtVideo.videoId : "", code_language: codeLang === "web" ? "HTML/CSS/JS" : codeLang, level, language: activeLanguage }) });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.detail || "Failed");
+                    setChallenge(data);
+                    if (data.starter_code) setCodeText(data.starter_code);
+                } catch (err) { alert("Error: " + err.message); }
+                finally { setIsLoadingChallenge(false); }
+            };
+
+            const sendMentorQuestion = async (questionText) => {
+                if (!questionText.trim() || isMentorThinking) return;
+                setChatOpen(true);
+                setMentorMessages(prev => [...prev, { sender: "user", text: questionText }]);
+                setMentorInput(""); setIsMentorThinking(true);
+                try {
+                    const res = await authFetch("/api/skill-mentor", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: questionText, skill: activeSkill, topic: activeSkillTopic, video_id: skillYtVideo ? skillYtVideo.videoId : "", code: codeText, code_output: codeError || codeOutput, code_language: codeLang, level, language: activeLanguage, history: mentorMessages.slice(-4) }) });
+                    const data = await res.json();
+                    if (!res.ok) throw new Error(data.detail || "Failed");
+                    setMentorMessages(prev => [...prev, { sender: "ai", text: data.answer }]);
+                } catch (err) { setMentorMessages(prev => [...prev, { sender: "ai", text: "Error: " + err.message }]); }
+                finally { setIsMentorThinking(false); }
+            };
+
+            const handleEditorKeyDown = (e) => {
+                if (e.key === "Tab") {
+                    e.preventDefault();
+                    const s = e.target.selectionStart, end = e.target.selectionEnd;
+                    setCodeText(codeText.substring(0, s) + "    " + codeText.substring(end));
+                    setTimeout(() => { e.target.selectionStart = e.target.selectionEnd = s + 4; }, 0);
+                }
+            };
+
+            const handleLogoutClick = async () => {
+                try { await saveProgressNow(); await authFetch("/api/auth/logout", { method: "POST" }); } catch (e) { }
+                onLogout();
+            };
+
+            const totalRoadmapTopics = activeRoadmap && activeRoadmap.phases ? activeRoadmap.phases.reduce((sum, p) => sum + ((p.topics || []).length), 0) : 0;
+            const doneRoadmapTopics = activeRoadmap && activeRoadmap.phases ? activeRoadmap.phases.reduce((sum, p) => sum + (p.topics || []).filter(t => completedTopics.includes(activeSkill + ":" + t.id)).length, 0) : 0;
+            const roadmapPct = totalRoadmapTopics > 0 ? Math.round((doneRoadmapTopics / totalRoadmapTopics) * 100) : 0;
+            const getPlaylistStats = (pl) => { const t = (pl.videos || []).length, d = (pl.videos || []).filter(v => completedVideos.includes(v.videoId)).length; return { total: t, done: d, pct: t > 0 ? Math.round((d / t) * 100) : 0 }; };
+            const getLangLabel = (code) => { const f = LANGUAGES.find(l => l.code === code); return f ? f.label : code; };
+            const visibleUnitGroups = unitVideoData && unitVideoData.topic_groups ? (selectedTopicId === "all" ? unitVideoData.topic_groups : unitVideoData.topic_groups.filter(g => g.topic_id === selectedTopicId)) : [];
+
+            const renderInlinePlaylistBox = (space) => {
+                const list = space === "file" ? filePlaylists : skillPlaylists;
+                const currentPl = space === "file" ? activeFilePlaylist : activeSkillPlaylist;
+                const currentVid = space === "file" ? fileYtVideo : skillYtVideo;
+                if (list.length === 0) {
+                    return (
+                        <div className="flex-1 min-h-0 flex flex-col items-center justify-center bg-slate-950/75 border border-dashed border-slate-800 rounded-xl p-4 text-center space-y-2">
+                            <i className="fa-solid fa-list-ul text-xl text-slate-600"></i>
+                            <div className="text-xs text-slate-300 font-medium">No {space === "file" ? "File Study Space" : "Skill Lab"} Playlist Saved Yet</div>
+                            <button onClick={() => { setImportSpace(space); setPlaylistFilter(space); setActiveSpace("playlists"); }} className="bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold px-3 py-1.5 rounded-lg">+ Add Playlist</button>
+                        </div>
+                    );
+                }
+                const pl = currentPl || list[0];
+                const st = getPlaylistStats(pl);
+                return (
+                    <div className="flex-1 min-h-0 flex flex-col bg-slate-950/80 border border-slate-800 rounded-xl overflow-hidden">
+                        <div className="px-3 py-2 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between gap-2 shrink-0">
+                            <div className="flex items-center gap-2 min-w-0 flex-1">
+                                <i className={"fa-solid fa-list-ol text-xs shrink-0 " + (space === "file" ? "text-blue-400" : "text-emerald-400")}></i>
+                                <select value={pl.id} onChange={(e) => space === "file" ? setActiveFilePlaylistId(e.target.value) : setActiveSkillPlaylistId(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-white font-semibold truncate flex-1 focus:outline-none cursor-pointer">
+                                    {list.map(item => <option key={item.id} value={item.id}>{item.title} ({(item.videos || []).length})</option>)}
+                                </select>
+                            </div>
+                            <span className="text-[10px] font-mono text-emerald-400 shrink-0">{st.done}/{st.total} ({st.pct}%)</span>
+                        </div>
+                        <div className="w-full bg-slate-800 h-1 shrink-0"><div className="bg-emerald-500 h-full transition-all" style={{ width: st.pct + "%" }}></div></div>
+                        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2 space-y-1.5">
+                            {(pl.videos || []).map((v, i) => {
+                                const done = completedVideos.includes(v.videoId);
+                                const playing = currentVid && currentVid.videoId === v.videoId;
+                                return (
+                                    <div key={v.videoId} className={"flex items-center gap-2 p-2 rounded-lg border text-xs transition " + (playing ? "bg-blue-600/25 border-blue-400" : "bg-slate-900/70 border-slate-800 hover:border-slate-700")}>
+                                        <input type="checkbox" checked={done} onChange={() => toggleVideoCompleted(v.videoId)} className="accent-emerald-500 cursor-pointer shrink-0" />
+                                        <button onClick={() => space === "file" ? setFileYtVideo(v) : setSkillYtVideo(v)} className="flex-1 min-w-0 text-left flex items-center gap-2">
+                                            <span className="text-[10px] font-mono text-slate-500 w-5 shrink-0">{i + 1}.</span>
+                                            <img src={v.thumbnail} alt="" className="w-11 h-6 object-cover rounded shrink-0 hidden sm:block" />
+                                            <div className="min-w-0 flex-1"><div className={"truncate text-[11px] font-medium " + (done ? "line-through text-slate-400" : "text-slate-100")}>{v.title}</div><div className="text-[10px] text-slate-500 truncate">{v.channel}</div></div>
+                                        </button>
+                                        {playing && <span className="text-[9px] bg-emerald-500 text-slate-950 font-bold px-1.5 py-0.5 rounded shrink-0">NOW</span>}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                );
+            };
+
+            const renderVideoPlayerSection = (space, opts) => {
+                const isFullVideo = opts && opts.isFullVideo;
+                const showCodingTask = opts && opts.showCodingTask;
+                const showScratchpad = opts && opts.showScratchpad;
+                const currentVid = space === "file" ? fileYtVideo : skillYtVideo;
+                const currentPl = space === "file" ? activeFilePlaylist : activeSkillPlaylist;
+                const urlVal = space === "file" ? customFileUrl : customSkillUrl;
+                const setUrlVal = space === "file" ? setCustomFileUrl : setCustomSkillUrl;
+                const plIdx = currentPl && currentVid ? (currentPl.videos || []).findIndex(v => v.videoId === currentVid.videoId) : -1;
+                const stepPl = (offset) => { if (!currentPl || plIdx < 0) return; const t = currentPl.videos[plIdx + offset]; if (t) { if (space === "file") setFileYtVideo(t); else setSkillYtVideo(t); } };
+                const isDone = currentVid ? completedVideos.includes(currentVid.videoId) : false;
+                const noteText = currentVid ? (personalNotesMap[currentVid.videoId] || "") : "";
+
+                return (
+                    <section className="bg-slate-900/60 border border-slate-800 rounded-2xl p-3.5 flex flex-col min-h-0 h-full overflow-hidden">
+                        <div className="flex items-center gap-2 mb-2.5 shrink-0">
+                            <button onClick={() => { setPlaylistFilter(space); setActiveSpace("playlists"); }} className="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 shrink-0">
+                                <i className={"fa-solid fa-list-ul " + (space === "file" ? "text-blue-400" : "text-emerald-400")}></i><span>Playlists</span>
+                            </button>
+                            <form onSubmit={(e) => handleLoadCustomUrl(e, space)} className="flex-1 flex gap-1.5">
+                                <input type="text" value={urlVal} onChange={(e) => setUrlVal(e.target.value)} placeholder="Paste YouTube video or playlist URL..." className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs focus:outline-none focus:border-blue-500" />
+                                <button type="submit" className="bg-blue-600 hover:bg-blue-500 text-white text-xs px-3 rounded-lg font-medium">Load</button>
+                            </form>
+                        </div>
+                        <div className={"bg-black border border-slate-800 rounded-xl overflow-hidden shrink-0 relative " + (isFullVideo ? "aspect-video max-h-[58%]" : "aspect-video max-h-[48%]")}>
+                            {isFileProtocol ? (
+                                <div className="w-full h-full flex flex-col items-center justify-center bg-slate-950 p-5 text-center space-y-2"><div className="text-xs text-amber-300">Open <strong>http://127.0.0.1:8000</strong> for YouTube playback.</div><a href="http://127.0.0.1:8000" className="bg-emerald-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">Open Now</a></div>
+                            ) : currentVid ? (
+                                <iframe key={currentVid.videoId} src={"https://www.youtube.com/embed/" + currentVid.videoId + "?rel=0&modestbranding=1"} title={currentVid.title} className="w-full h-full" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen></iframe>
+                            ) : <div className="w-full h-full flex items-center justify-center text-slate-500 text-xs px-4 text-center">Pick a video or paste a YouTube URL above.</div>}
+                        </div>
+                        {currentVid && (
+                            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                                <div className="min-w-0 flex-1">
+                                    <div className="text-xs font-semibold text-slate-100 truncate">{currentVid.title}</div>
+                                    <div className="text-[11px] text-slate-400 truncate">{currentVid.channel}{currentPl && plIdx >= 0 ? (" • " + (plIdx + 1) + "/" + currentPl.videos.length) : ""}</div>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                    {currentPl && plIdx >= 0 && (
+                                        <>
+                                            <button onClick={() => stepPl(-1)} disabled={plIdx <= 0} className="bg-slate-800 border border-slate-700 text-slate-200 text-[11px] px-2 py-1 rounded-lg disabled:opacity-40"><i className="fa-solid fa-backward-step"></i></button>
+                                            <button onClick={() => stepPl(1)} disabled={plIdx >= currentPl.videos.length - 1} className="bg-slate-800 border border-slate-700 text-slate-200 text-[11px] px-2 py-1 rounded-lg disabled:opacity-40"><i className="fa-solid fa-forward-step"></i></button>
+                                        </>
+                                    )}
+                                    {showCodingTask && <button onClick={generateCodingChallenge} disabled={isLoadingChallenge} className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold px-2.5 py-1 rounded-lg disabled:opacity-50">{isLoadingChallenge ? "..." : "Coding Task"}</button>}
+                                    <button onClick={() => toggleVideoCompleted(currentVid.videoId)} className={"text-[11px] font-semibold py-1 px-2.5 rounded-lg border " + (isDone ? "bg-emerald-600/30 border-emerald-400 text-emerald-200" : "bg-slate-800 border-slate-700 text-slate-300")}>{isDone ? "✓ Done" : "Mark Done"}</button>
+                                    <button onClick={() => bookmarkVideoToSpace(currentVid, space)} className="bg-slate-800 border border-slate-700 text-blue-300 text-[11px] px-2 py-1 rounded-lg" title="Bookmark"><i className="fa-solid fa-bookmark"></i></button>
+                                </div>
+                            </div>
+                        )}
+                        {showScratchpad ? (
+                            <>
+                                <div className="grid grid-cols-2 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs my-2 shrink-0">
+                                    <button onClick={() => setSplitBottomTab("playlist")} className={"py-1 rounded-lg font-medium " + (splitBottomTab === "playlist" ? "bg-emerald-600 text-white" : "text-slate-400")}>Saved Playlist ({currentPl ? (currentPl.videos || []).length : 0})</button>
+                                    <button onClick={() => setSplitBottomTab("scratchpad")} className={"py-1 rounded-lg font-medium " + (splitBottomTab === "scratchpad" ? "bg-blue-600 text-white" : "text-slate-400")}>My Scratchpad</button>
+                                </div>
+                                {splitBottomTab === "playlist" ? renderInlinePlaylistBox(space) : (
+                                    <div className="flex-1 min-h-0 bg-slate-950/75 border border-slate-800 rounded-xl p-3">
+                                        <textarea value={noteText} onChange={(e) => { if (!currentVid) return; const n = Object.assign({}, personalNotesMap); n[currentVid.videoId] = e.target.value; setPersonalNotesMap(n); }} placeholder="Auto-saved coding notes..." className="w-full h-full bg-transparent text-xs text-slate-200 focus:outline-none resize-none" />
+                                    </div>
+                                )}
+                            </>
+                        ) : <div className="mt-2.5 flex-1 min-h-0 flex flex-col">{renderInlinePlaylistBox(space)}</div>}
+                    </section>
+                );
+            };
+
+            const renderHandwrittenNotesPanel = () => {
+                const isPaper = handwrittenTheme === "paper";
+                const currentAiNotes = fileYtVideo ? (aiNotesMap[fileYtVideo.videoId] || "") : "";
+                const currentPersonal = fileYtVideo ? (personalNotesMap[fileYtVideo.videoId] || "") : "";
+                return (
+                    <section className="bg-slate-900/60 border border-slate-800 rounded-2xl p-3.5 flex flex-col min-h-0 h-full overflow-hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 shrink-0">
+                            <div className="min-w-0">
+                                <h2 className="font-bold text-sm text-white flex items-center"><i className="fa-solid fa-pen-nib text-amber-400 mr-2"></i> AI Handwritten Notes</h2>
+                                <p className="text-[11px] text-slate-400 truncate">{fileYtVideo ? fileYtVideo.title : "Select a video in File Study Space"}</p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <button onClick={() => setHandwrittenTheme(isPaper ? "dark" : "paper")} className="bg-slate-800 border border-slate-700 text-amber-300 text-[11px] px-2.5 py-1.5 rounded-lg">{isPaper ? "Dark" : "Paper"}</button>
+                                <button onClick={() => generateHandwrittenNotes(fileYtVideo)} disabled={isAnalyzingVideo || !fileYtVideo} className="bg-gradient-to-r from-blue-600 to-emerald-600 text-white text-xs font-semibold px-3 py-1.5 rounded-lg disabled:opacity-50">{isAnalyzingVideo ? "Writing..." : "Generate AI Notes"}</button>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs mb-2.5 shrink-0">
+                            <button onClick={() => setNotesPanelTab("ai_notes")} className={"py-1.5 rounded-lg font-medium " + (notesPanelTab === "ai_notes" ? "bg-blue-600 text-white" : "text-slate-400")}>AI Handwritten Notes</button>
+                            <button onClick={() => setNotesPanelTab("my_notes")} className={"py-1.5 rounded-lg font-medium " + (notesPanelTab === "my_notes" ? "bg-emerald-600 text-white" : "text-slate-400")}>My Handwritten Pad</button>
+                        </div>
+                        <div className={"flex-1 min-h-0 overflow-y-auto overscroll-contain rounded-xl border p-4 shadow-inner " + (isPaper ? "notebook-paper border-amber-200/80" : "notebook-dark border-slate-700 text-slate-100")}>
+                            {notesPanelTab === "ai_notes" ? (
+                                isAnalyzingVideo ? <div className={"text-center py-16 text-sm " + (isPaper ? "text-slate-600" : "text-slate-300")}>Writing handwritten AI notes...</div>
+                                    : currentAiNotes ? <MarkdownText text={currentAiNotes} lightPaper={isPaper} />
+                                        : <div className={"text-center py-16 px-4 text-sm space-y-2 " + (isPaper ? "text-slate-600" : "text-slate-400")}><p className="font-bold">Handwritten Notebook Ready</p><p className="text-xs font-sans">Click <strong>Generate AI Notes</strong> above to turn your lecture into structured handwritten notes.</p></div>
+                            ) : (
+                                <textarea value={currentPersonal} onChange={(e) => { if (!fileYtVideo) return; const n = Object.assign({}, personalNotesMap); n[fileYtVideo.videoId] = e.target.value; setPersonalNotesMap(n); }} placeholder="Write your own notes here (auto-saved to your account)..." className={"w-full h-full bg-transparent text-[16px] leading-[28px] focus:outline-none resize-none " + (isPaper ? "text-slate-900 placeholder-slate-400" : "text-slate-100 placeholder-slate-500")} />
+                            )}
+                        </div>
+                    </section>
+                );
+            };
+
+            const renderFileTopicsAndVideos = () => (
+                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 overflow-y-auto lg:overflow-hidden">
+                    <section className="lg:col-span-5 bg-slate-900/60 border border-slate-800 rounded-2xl p-4 flex flex-col min-h-0 h-[560px] lg:h-full overflow-hidden">
+                        <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
+                            <div>
+                                <h2 className="font-bold text-sm text-white flex items-center"><i className="fa-solid fa-book-open text-emerald-400 mr-2"></i> TOPICS</h2>
+                                <p className="text-[11px] text-slate-400">Unit-wise important topics (saved per account)</p>
+                            </div>
+                            <label className={"bg-gradient-to-r from-blue-600 to-emerald-600 hover:from-blue-500 hover:to-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-xl cursor-pointer transition shrink-0 " + (isUploading ? "opacity-50 pointer-events-none" : "")}>
+                                <i className={"fa-solid " + (isUploading ? "fa-spinner fa-spin" : "fa-file-arrow-up") + " mr-1.5"}></i>{isUploading ? "Scanning..." : "Upload PDF"}
+                                <input type="file" onChange={handleFileUpload} className="hidden" accept=".pdf" />
+                            </label>
+                        </div>
+
+                        {uploadStatus && <div className={"text-xs mb-2.5 p-2 rounded-xl shrink-0 " + (uploadStatus.startsWith("Error") ? "bg-red-500/20 text-red-300" : "bg-emerald-500/15 text-emerald-300")}>{uploadStatus}</div>}
+
+                        {files.length > 0 && (
+                            <div className="mb-3 flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5 text-xs shrink-0">
+                                <i className="fa-solid fa-file-pdf text-red-400 shrink-0"></i>
+                                <select value={activeDocId || ""} onChange={(e) => switchSavedDocument(Number(e.target.value))} className="bg-transparent text-slate-100 font-medium flex-1 truncate focus:outline-none cursor-pointer">
+                                    {files.map(f => <option key={f.id} value={f.id} className="bg-slate-900">{f.filename} ({f.pages}p • {f.unitsCount} Units)</option>)}
+                                </select>
+                            </div>
+                        )}
+
+                        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2.5 pr-1">
+                            {isUploading ? (
+                                <div className="text-center text-slate-300 py-16 text-xs"><i className="fa-solid fa-spinner fa-spin text-2xl text-emerald-400 block mb-2"></i>Reading EVERY page & saving to SQLite...</div>
+                            ) : pdfUnits.length === 0 ? (
+                                <div className="text-center text-slate-500 py-16 px-4 text-xs space-y-2"><i className="fa-solid fa-list-ol text-4xl text-blue-400/40 block"></i><p className="text-slate-300 font-medium">Upload your first PDF</p><p>Your uploaded PDFs and Unit-wise topics are automatically saved to your account.</p></div>
+                            ) : (
+                                <>
+                                    <button onClick={() => loadUnitVideos("all", selectedLanguages, activeDocId)} className={"w-full text-left px-3 py-2 rounded-xl border text-xs font-semibold flex items-center justify-between " + (selectedUnitId === "all" ? "bg-blue-600/25 border-blue-400 text-white" : "bg-slate-950 border-slate-800 text-slate-300")}>
+                                        <span>ALL UNITS ({pdfUnits.length} Units)</span><span className="text-[10px] text-blue-300">All Videos →</span>
+                                    </button>
+                                    {pdfUnits.map(u => {
+                                        const isSel = selectedUnitId === u.unit_id;
+                                        return (
+                                            <div key={u.unit_id} onClick={() => loadUnitVideos(u.unit_id, selectedLanguages, activeDocId)} className={"cursor-pointer rounded-xl border p-3.5 transition " + (isSel ? "bg-gradient-to-br from-blue-950/60 to-emerald-950/40 border-emerald-400 shadow-lg" : "bg-slate-950/75 border-slate-800 hover:border-blue-500/60")}>
+                                                <div className="flex items-center justify-between gap-2 mb-1">
+                                                    <div className="flex items-center gap-2 min-w-0">
+                                                        <span className={"text-[11px] font-bold px-2 py-0.5 rounded-md shrink-0 " + (isSel ? "bg-emerald-500 text-slate-950" : "bg-blue-600/25 text-blue-300")}>{u.unit_label}</span>
+                                                        <span className="text-xs font-bold text-white truncate">{u.unit_title}</span>
+                                                    </div>
+                                                    <span className="text-[10px] text-slate-400 shrink-0 font-mono">{u.pages}</span>
+                                                </div>
+                                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                                    {(u.important_topics || []).map(t => {
+                                                        const activeT = isSel && selectedTopicId === t.topic_id;
+                                                        return (
+                                                            <button key={t.topic_id} type="button" onClick={(ev) => {
+                                                                ev.stopPropagation();
+                                                                if (selectedUnitId !== u.unit_id) loadUnitVideos(u.unit_id, selectedLanguages, activeDocId).then(() => setSelectedTopicId(t.topic_id));
+                                                                else setSelectedTopicId(activeT ? "all" : t.topic_id);
+                                                            }} className={"text-[11px] px-2.5 py-1 rounded-lg border transition text-left " + (activeT ? "bg-emerald-500 text-slate-950 border-emerald-400 font-bold" : "bg-slate-900 border-slate-700/80 text-slate-200 hover:border-emerald-400")}>{t.title}</button>
+                                                        );
+                                                    })}
+                                                </div>
+                                                <div className="mt-2.5 pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px]">
+                                                    <span className={isSel ? "text-emerald-300 font-semibold" : "text-slate-400"}><i className="fa-brands fa-youtube text-red-500 mr-1.5"></i>{isSel ? "Showing videos →" : "Click for videos"}</span>
+                                                    <button type="button" onClick={(ev) => { ev.stopPropagation(); sendPdfQuestion("Explain " + u.unit_label + " (" + u.unit_title + ") in full detail covering all important topics and list the related YouTube videos."); }} className="text-blue-400 hover:text-blue-300 font-medium">Ask Bot</button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </>
+                            )}
+                        </div>
+                    </section>
+
+                    <section className="lg:col-span-7 bg-slate-900/60 border border-slate-800 rounded-2xl p-4 flex flex-col min-h-0 h-[560px] lg:h-full overflow-hidden">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
+                            <div className="min-w-0">
+                                <h2 className="font-bold text-sm text-white flex items-center"><i className="fa-brands fa-youtube text-red-500 mr-2"></i>{unitVideoData && unitVideoData.unit ? (unitVideoData.unit.unit_label + " — Related YouTube Videos") : "Related YouTube Videos (Topic-Wise)"}</h2>
+                                {unitVideoData && unitVideoData.unit && <p className="text-[11px] text-slate-400 truncate">{unitVideoData.unit.unit_title} ({unitVideoData.unit.pages})</p>}
+                            </div>
+                            {unitVideoData && visibleUnitGroups.length > 0 && (
+                                <div className="flex items-center gap-2 shrink-0">
+                                    {selectedTopicId !== "all" && <button onClick={() => setSelectedTopicId("all")} className="bg-slate-800 text-slate-200 text-[11px] px-2.5 py-1.5 rounded-lg border border-slate-700">All Topics</button>}
+                                    <button onClick={saveUnitVideosAsPlaylist} className="bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold px-3 py-1.5 rounded-lg"><i className="fa-solid fa-bookmark mr-1"></i>Save Playlist & Study</button>
+                                </div>
+                            )}
+                        </div>
+                        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 pr-1">
+                            {isLoadingUnitVideos ? <div className="text-center text-slate-300 py-20 text-xs"><i className="fa-solid fa-spinner fa-spin text-2xl text-red-500 block mb-2"></i>Finding exact topic-wise videos...</div>
+                                : !unitVideoData || visibleUnitGroups.length === 0 ? <div className="text-center text-slate-500 py-20 px-6 text-xs">Click any UNIT in TOPICS to load exact topic-wise YouTube tutorials.</div>
+                                    : visibleUnitGroups.map((grp, gIdx) => (
+                                        <div key={grp.topic_id || gIdx} className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3.5 space-y-3">
+                                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-800/80">
+                                                <div className="min-w-0 flex items-center gap-2">
+                                                    {grp.unit_label && <span className="text-[10px] bg-blue-600/25 text-blue-300 font-bold px-2 py-0.5 rounded shrink-0">{grp.unit_label}</span>}
+                                                    <h3 className="text-xs font-bold text-emerald-300 truncate">{grp.topic}</h3>
+                                                </div>
+                                                <button onClick={() => sendPdfQuestion("Explain '" + grp.topic + "' from my PDF in detail and mention the related YouTube videos.")} className="text-[11px] bg-slate-800 text-blue-300 px-2.5 py-1 rounded-lg border border-slate-700 shrink-0"><i className="fa-solid fa-robot mr-1"></i>Explain</button>
+                                            </div>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+                                                {(grp.videos || []).map((vid, vIdx) => (
+                                                    <div key={vid.videoId || vIdx} className="bg-slate-900 border border-slate-800 hover:border-emerald-400/70 rounded-xl overflow-hidden flex flex-col transition group">
+                                                        <div onClick={() => openVideoInSpace(vid, "file", "video_notes")} className="h-28 overflow-hidden relative cursor-pointer">
+                                                            <img src={vid.thumbnail} alt={vid.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-300" />
+                                                            {vid.language && <span className="absolute top-1.5 right-1.5 bg-black/80 text-white text-[9px] px-1.5 py-0.5 rounded-full">{vid.language}</span>}
+                                                        </div>
+                                                        <div className="p-2.5 flex-1 flex flex-col justify-between">
+                                                            <div><div className="text-[11px] font-semibold text-slate-100 line-clamp-2 leading-snug">{vid.title}</div><div className="text-[10px] text-slate-400 mt-1 truncate">{vid.channel}</div></div>
+                                                            <div className="mt-2 pt-1.5 border-t border-slate-800 flex items-center justify-between text-[10px]">
+                                                                <button onClick={() => openVideoInSpace(vid, "file", "video_notes")} className="text-emerald-400 hover:text-emerald-300 font-semibold">Watch + Notes</button>
+                                                                <a href={vid.url} target="_blank" rel="noopener noreferrer" className="text-slate-400 hover:text-white">YT ↗</a>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    ))}
+                        </div>
+                    </section>
+                </div>
+            );
+
+            const renderCodePanel = () => (
+                <section className="bg-slate-900/60 border border-slate-800 rounded-2xl p-3.5 flex flex-col min-h-0 h-full overflow-hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 shrink-0">
+                        <select value={codeLang} onChange={(e) => handleCodeLanguageChange(e.target.value)} className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-blue-300 font-medium focus:outline-none">
+                            <option value="python">Python 3</option><option value="java">Java (JDK)</option><option value="javascript">JavaScript (Node)</option><option value="web">HTML / CSS / JS (Live)</option>
+                        </select>
+                        <div className="flex items-center gap-1.5">
+                            <button onClick={generateCodingChallenge} disabled={isLoadingChallenge} className="bg-slate-800 border border-slate-700 text-emerald-300 text-xs px-2.5 py-1.5 rounded-lg">Task</button>
+                            {codeLang !== "web" && <button onClick={runPlaygroundCode} disabled={isRunningCode} className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">{isRunningCode ? "..." : "Run"}</button>}
+                            <button onClick={() => sendMentorQuestion(codeError ? "Explain why my code failed and fix it." : "Review my code for improvements and complexity.")} className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">AI Review</button>
+                        </div>
+                    </div>
+                    {challenge && (
+                        <div className="mb-2.5 bg-emerald-950/35 border border-emerald-500/40 rounded-xl p-2.5 text-xs shrink-0 max-h-36 overflow-y-auto">
+                            <div className="flex justify-between mb-1"><span className="font-bold text-emerald-300">{challenge.title}</span><div className="flex gap-2"><button onClick={() => setShowHint(!showHint)} className="text-[11px] text-amber-300">{showHint ? "Hide Hint" : "Hint"}</button><button onClick={() => setChallenge(null)} className="text-slate-400">✕</button></div></div>
+                            <p className="text-slate-200">{challenge.problem}</p>
+                            {showHint && challenge.hint && <div className="text-[11px] text-amber-200 mt-1">{challenge.hint}</div>}
+                        </div>
+                    )}
+                    <textarea value={codeText} onChange={(e) => setCodeText(e.target.value)} onKeyDown={handleEditorKeyDown} spellCheck="false" className="flex-1 min-h-0 w-full bg-slate-950 border border-slate-800 rounded-xl p-3 font-mono text-xs text-emerald-200 focus:outline-none resize-none" />
+                    <div className={"mt-2.5 shrink-0 bg-slate-950 border border-slate-800 rounded-xl overflow-hidden flex flex-col " + (skillView === "code_lab" ? "h-56" : "h-44")}>
+                        <div className="px-3 py-1.5 bg-slate-900 border-b border-slate-800 flex justify-between text-[11px] text-slate-400">
+                            <span>{codeLang === "web" ? "Live Preview" : "Terminal Output"}</span>
+                            {codeRuntime !== null && codeLang !== "web" && <span className="text-emerald-400 font-mono">{codeRuntime} ms</span>}
+                        </div>
+                        {codeLang === "web" ? <iframe title="Live Preview" srcDoc={codeText} sandbox="allow-scripts" className="w-full flex-1 bg-white"></iframe> : (
+                            <div className="flex-1 p-3 overflow-y-auto font-mono text-xs whitespace-pre-wrap">
+                                {codeOutput && <div className="text-emerald-300">{codeOutput}</div>}
+                                {codeError && <div className="text-red-400">{codeError}</div>}
+                                {!codeOutput && !codeError && <span className="text-slate-600">Click Run to execute...</span>}
+                            </div>
+                        )}
+                    </div>
+                </section>
+            );
+
+            const renderRoadmapAndProgress = () => (
+                <div className="flex-1 min-h-0 bg-slate-900/60 border border-slate-800 rounded-2xl p-4 flex flex-col overflow-hidden">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-3 shrink-0">
+                        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3"><div className="text-[10px] text-slate-400 uppercase">Videos Completed</div><div className="text-lg font-bold text-emerald-400">{completedVideos.length}</div></div>
+                        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3"><div className="text-[10px] text-slate-400 uppercase">Skill Lab Playlists</div><div className="text-lg font-bold text-blue-400">{skillPlaylists.length}</div></div>
+                        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3"><div className="text-[10px] text-slate-400 uppercase">Roadmap Topics Done</div><div className="text-lg font-bold text-amber-400">{completedTopics.length}</div></div>
+                        <div className="bg-slate-950 border border-slate-800 rounded-xl p-3"><div className="text-[10px] text-slate-400 uppercase">Study Time Logged</div><div className="text-lg font-bold text-purple-400">{studyMinutes} min</div></div>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
+                        <form onSubmit={(e) => { e.preventDefault(); selectSkillTrack(skillInput); }} className="flex gap-1.5 flex-1 min-w-[220px]">
+                            <input type="text" value={skillInput} onChange={(e) => setSkillInput(e.target.value)} placeholder="Enter any tech skill..." className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs focus:outline-none" />
+                            <button type="submit" className="bg-blue-600 text-white px-3 rounded-lg text-xs font-medium">Search</button>
+                            <button type="button" onClick={() => generateRoadmap(skillInput)} disabled={isLoadingRoadmap} className="bg-emerald-600 text-white px-3 rounded-lg text-xs font-semibold disabled:opacity-50">{isLoadingRoadmap ? "Building..." : "AI Roadmap"}</button>
+                        </form>
+                        <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs">
+                            <button onClick={() => setRoadmapTab("roadmap")} className={"px-3 py-1 rounded-lg font-medium " + (roadmapTab === "roadmap" ? "bg-emerald-600 text-white" : "text-slate-400")}>Roadmap {activeRoadmap ? (roadmapPct + "%") : ""}</button>
+                            <button onClick={() => setRoadmapTab("discover")} className={"px-3 py-1 rounded-lg font-medium " + (roadmapTab === "discover" ? "bg-red-600/90 text-white" : "text-slate-400")}>Discover ({skillVideos.length})</button>
+                        </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mb-3 shrink-0">
+                        {PRESET_SKILLS.map(sk => <button key={sk} onClick={() => selectSkillTrack(sk)} className={"text-[10px] px-2.5 py-1 rounded-full border " + (activeSkill === sk ? "bg-blue-600/30 border-blue-400 text-blue-200 font-semibold" : "bg-slate-950 border-slate-800 text-slate-400")}>{sk}</button>)}
+                    </div>
+                    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain pr-1">
+                        {roadmapTab === "roadmap" ? (
+                            isLoadingRoadmap ? <div className="text-center text-slate-400 py-14 text-xs">Building roadmap...</div>
+                                : !activeRoadmap ? <div className="text-center text-slate-500 py-14 text-xs">Click <strong>AI Roadmap</strong> above to build your {activeSkill} learning path.</div>
+                                    : (
+                                        <div className="space-y-3">
+                                            <div className="bg-slate-950 border border-slate-800 rounded-xl p-3">
+                                                <div className="flex justify-between text-xs mb-1.5"><span className="font-semibold text-white">{activeRoadmap.skill} Progress</span><span className="text-emerald-400 font-bold">{doneRoadmapTopics}/{totalRoadmapTopics} ({roadmapPct}%)</span></div>
+                                                <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden"><div className="bg-emerald-500 h-full" style={{ width: roadmapPct + "%" }}></div></div>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                                {(activeRoadmap.phases || []).map((ph, pIdx) => (
+                                                    <div key={pIdx} className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-2">
+                                                        <div className="text-xs font-bold text-blue-300 uppercase">{ph.phase}</div>
+                                                        {(ph.topics || []).map((t, tIdx) => {
+                                                            const key = activeSkill + ":" + (t.id || (pIdx + "_" + tIdx));
+                                                            const done = completedTopics.includes(key);
+                                                            return (
+                                                                <div key={tIdx} className={"p-2.5 rounded-lg border flex items-start gap-2 text-xs " + (done ? "bg-emerald-950/30 border-emerald-700/50" : "bg-slate-900 border-slate-800")}>
+                                                                    <input type="checkbox" checked={done} onChange={() => toggleTopicDone(key)} className="mt-0.5 accent-emerald-500 cursor-pointer" />
+                                                                    <div className="flex-1 min-w-0">
+                                                                        <div className={"font-medium " + (done ? "line-through text-slate-400" : "text-slate-100")}>{t.title}</div>
+                                                                        <div className="text-[11px] text-slate-400">{t.outcome}</div>
+                                                                        <button onClick={() => pickRoadmapTopic(t)} className="mt-1 text-[11px] text-red-400 hover:text-red-300"><i className="fa-brands fa-youtube mr-1"></i>Find Tutorials</button>
+                                                                    </div>
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )
+                        ) : (
+                            isLoadingSkillVideos ? <div className="text-center text-slate-400 py-14 text-xs">Loading tutorials...</div> : (
+                                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                                    {skillVideos.map((vid, idx) => (
+                                        <div key={idx} onClick={() => openVideoInSpace(vid, "skill", "video_code")} className="cursor-pointer rounded-xl overflow-hidden border bg-slate-950 border-slate-800 hover:border-emerald-400/70 transition">
+                                            <img src={vid.thumbnail} alt={vid.title} className="w-full h-32 object-cover" />
+                                            <div className="p-2.5"><h3 className="font-semibold text-xs line-clamp-2 text-slate-100">{vid.title}</h3><div className="text-[10px] text-slate-400 mt-1">{vid.channel}</div></div>
+                                        </div>
+                                    ))}
+                                </div>
+                            )
+                        )}
+                    </div>
+                </div>
+            );
+
+            const renderPlaylistColumn = (space, title, badgeColor, list) => (
+                <section className="bg-slate-900/60 border border-slate-800 rounded-2xl p-4 flex flex-col min-h-0 h-[520px] lg:h-full overflow-hidden">
+                    <div className="flex items-center justify-between gap-2 mb-3 pb-2 border-b border-slate-800 shrink-0">
+                        <div className="flex items-center gap-2"><span className={"w-2.5 h-2.5 rounded-full " + badgeColor}></span><h3 className="font-bold text-sm text-white">{title}</h3></div>
+                        <span className="text-[11px] bg-slate-950 border border-slate-800 text-slate-300 px-2.5 py-0.5 rounded-full font-semibold">{list.length} Playlists</span>
+                    </div>
+                    <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3 pr-1">
+                        {list.length === 0 ? (
+                            <div className="text-center text-slate-500 py-14 px-4 text-xs">No playlists saved under <strong>{title}</strong> yet.</div>
+                        ) : list.map(pl => {
+                            const st = getPlaylistStats(pl);
+                            const otherSpace = space === "file" ? "skill" : "file";
+                            return (
+                                <div key={pl.id} className="bg-slate-950/80 border border-slate-800 rounded-xl p-3 space-y-2">
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="min-w-0"><div className="text-xs font-bold text-white truncate">{pl.title}</div><div className="text-[10px] text-slate-400">{pl.skill} • {st.done}/{st.total} ({st.pct}%)</div></div>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            <button onClick={() => movePlaylistSpace(pl.id, otherSpace)} className="text-[10px] bg-slate-800 text-slate-300 px-2 py-1 rounded-md border border-slate-700">→ {otherSpace === "file" ? "File" : "Skill"}</button>
+                                            <button onClick={() => deletePlaylist(pl.id)} className="text-slate-500 hover:text-red-400 text-xs p-1"><i className="fa-solid fa-trash"></i></button>
+                                        </div>
+                                    </div>
+                                    <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden"><div className="bg-emerald-500 h-full" style={{ width: st.pct + "%" }}></div></div>
+                                    <div className="space-y-1 max-h-56 overflow-y-auto pr-1">
+                                        {(pl.videos || []).map((v, i) => {
+                                            const done = completedVideos.includes(v.videoId);
+                                            return (
+                                                <div key={v.videoId} className="flex items-center gap-2 p-1.5 rounded-lg border bg-slate-900/70 border-slate-800 hover:border-blue-500/50 text-xs">
+                                                    <input type="checkbox" checked={done} onChange={() => toggleVideoCompleted(v.videoId)} className="accent-emerald-500 cursor-pointer shrink-0" />
+                                                    <button onClick={() => openVideoInSpace(v, space, space === "file" ? "video_notes" : "video_code", pl.id)} className="flex-1 min-w-0 text-left flex items-center gap-2">
+                                                        <span className="text-[10px] font-mono text-slate-500 w-5 shrink-0">{i + 1}.</span>
+                                                        <span className={"truncate text-[11px] " + (done ? "line-through text-slate-400" : "text-slate-100")}>{v.title}</span>
+                                                    </button>
+                                                    <button onClick={() => openVideoInSpace(v, space, space === "file" ? "video_notes" : "video_code", pl.id)} className={"text-[10px] font-semibold px-2 py-0.5 rounded shrink-0 " + (space === "file" ? "bg-blue-600/25 text-blue-300" : "bg-emerald-600/25 text-emerald-300")}>Study</button>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </section>
+            );
+
+            const renderPlaylistsWindow = () => (
+                <div className="flex-1 min-h-0 flex flex-col gap-3 overflow-y-auto lg:overflow-hidden">
+                    <form onSubmit={handleImportPlaylist} className="bg-slate-900/70 border border-slate-800 rounded-2xl p-3.5 shrink-0 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                                <i className="fa-solid fa-cloud-arrow-up text-emerald-400"></i>
+                                <span className="text-xs font-bold text-white">Save or Upload Playlist</span>
+                                <div className="flex bg-slate-950 rounded-lg p-0.5 text-[11px] border border-slate-800 ml-2">
+                                    <button type="button" onClick={() => setImportSpace("file")} className={"px-2.5 py-1 rounded-md font-semibold " + (importSpace === "file" ? "bg-blue-600 text-white" : "text-slate-400")}>For File Study Space</button>
+                                    <button type="button" onClick={() => setImportSpace("skill")} className={"px-2.5 py-1 rounded-md font-semibold " + (importSpace === "skill" ? "bg-emerald-600 text-white" : "text-slate-400")}>For Skill Lab</button>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <div className="flex bg-slate-950 rounded-lg p-0.5 text-[10px] border border-slate-800">
+                                    <button type="button" onClick={() => setImportMode("url")} className={"px-2 py-1 rounded-md " + (importMode === "url" ? "bg-blue-600 text-white" : "text-slate-400")}>YT URL</button>
+                                    <button type="button" onClick={() => setImportMode("direct")} className={"px-2 py-1 rounded-md " + (importMode === "direct" ? "bg-emerald-600 text-white" : "text-slate-400")}>Links / File</button>
+                                </div>
+                                <div className="flex bg-slate-950 rounded-lg p-0.5 text-[10px] border border-slate-800">
+                                    <button type="button" onClick={() => setPlaylistFilter("both")} className={"px-2 py-1 rounded-md " + (playlistFilter === "both" ? "bg-slate-700 text-white" : "text-slate-400")}>Both</button>
+                                    <button type="button" onClick={() => setPlaylistFilter("file")} className={"px-2 py-1 rounded-md " + (playlistFilter === "file" ? "bg-blue-600 text-white" : "text-slate-400")}>File ({filePlaylists.length})</button>
+                                    <button type="button" onClick={() => setPlaylistFilter("skill")} className={"px-2 py-1 rounded-md " + (playlistFilter === "skill" ? "bg-emerald-600 text-white" : "text-slate-400")}>Skill ({skillPlaylists.length})</button>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                            <input type="text" value={playlistNameInput} onChange={(e) => setPlaylistNameInput(e.target.value)} placeholder="Playlist name (optional)" className="sm:w-56 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs focus:outline-none" />
+                            {importMode === "url" ? (
+                                <input type="text" value={playlistUrlInput} onChange={(e) => setPlaylistUrlInput(e.target.value)} placeholder="Paste YouTube playlist URL..." className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs focus:outline-none" />
+                            ) : (
+                                <div className="flex-1 flex gap-2">
+                                    <input type="text" value={directUrlsInput} onChange={(e) => setDirectUrlsInput(e.target.value)} placeholder="Paste YouTube links or upload .txt/.json..." className="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-mono focus:outline-none" />
+                                    <label className="bg-slate-800 border border-slate-700 text-xs text-slate-200 px-3 py-1.5 rounded-lg cursor-pointer shrink-0 flex items-center gap-1.5"><i className="fa-solid fa-file-arrow-up text-emerald-400"></i> Upload<input type="file" accept=".txt,.json,.csv" onChange={handleUploadPlaylistFile} className="hidden" /></label>
+                                </div>
+                            )}
+                            <button type="submit" disabled={isImportingPlaylist} className="bg-gradient-to-r from-blue-600 to-emerald-600 text-white text-xs font-semibold px-4 py-1.5 rounded-lg disabled:opacity-50 shrink-0">{isImportingPlaylist ? "Importing..." : "+ Import & Save"}</button>
+                        </div>
+                    </form>
+                    <div className={"flex-1 min-h-0 grid gap-3.5 " + (playlistFilter === "both" ? "grid-cols-1 lg:grid-cols-2" : "grid-cols-1")}>
+                        {(playlistFilter === "both" || playlistFilter === "file") && renderPlaylistColumn("file", "File Study Space Playlists", "bg-blue-500", filePlaylists)}
+                        {(playlistFilter === "both" || playlistFilter === "skill") && renderPlaylistColumn("skill", "Skill Lab Playlists", "bg-emerald-500", skillPlaylists)}
+                    </div>
+                </div>
+            );
+
+            const FILE_NAV = [
+                { id: "topics_video", icon: "fa-book-open", label: "Topics + Video" },
+                { id: "video_notes", icon: "fa-columns", label: "Video + AI Hand Notes" },
+                { id: "video", icon: "fa-play-circle", label: "Video" },
+                { id: "notes", icon: "fa-pen-nib", label: "AI Handwritten Notes" }
+            ];
+            const SKILL_NAV = [
+                { id: "video_code", icon: "fa-table-columns", label: "Video + Code" },
+                { id: "code_lab", icon: "fa-code", label: "Code Lab" },
+                { id: "video", icon: "fa-play-circle", label: "Video" },
+                { id: "roadmap", icon: "fa-route", label: "Roadmap & Progress" }
+            ];
+
+            const activeMessages = botIsPdf ? pdfMessages : mentorMessages;
+            const activeChatInput = botIsPdf ? pdfInput : mentorInput;
+            const setActiveChatInput = botIsPdf ? setPdfInput : setMentorInput;
+            const activeChatLoading = botIsPdf ? isAskingPdf : isMentorThinking;
+            const submitFloatingChat = botIsPdf ? sendPdfQuestion : sendMentorQuestion;
+            const initials = (user.full_name || "U").split(" ").map(w => w[0]).join("").slice(0, 2).toUpperCase();
+
+            return (
+                <div className="flex-1 min-h-0 flex flex-col overflow-hidden relative">
+                    <header className="border-b border-slate-800 bg-slate-900/95 z-30 px-4 py-2.5 flex items-center justify-between gap-3 shrink-0">
+                        <div className="flex items-center space-x-3">
+                            <button onClick={() => setSidebarOpen(!sidebarOpen)} className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200"><i className="fa-solid fa-bars text-sm"></i></button>
+                            <div className="bg-gradient-to-br from-blue-600 to-emerald-500 p-2 rounded-xl text-white"><i className="fa-solid fa-graduation-cap text-sm"></i></div>
+                            <span className="text-base font-bold tracking-wide">EduAI <span className="text-emerald-400">Studio</span></span>
+                            <button onClick={saveProgressNow} className="hidden md:inline-flex items-center text-[10px] bg-slate-950 border border-slate-800 text-emerald-400 px-2.5 py-1 rounded-full">{saveBadge}</button>
+                        </div>
+
+                        <div className="flex items-center space-x-2 relative">
+                            <button onClick={() => { setPlaylistFilter("both"); setActiveSpace("playlists"); }} className={"hidden lg:flex items-center space-x-1.5 border rounded-xl px-3 py-1.5 text-xs " + (activeSpace === "playlists" ? "bg-blue-600 border-blue-500 text-white font-semibold" : "bg-slate-800 border-slate-700 text-emerald-300")}>
+                                <i className="fa-solid fa-list-ul"></i><span>Playlists ({savedPlaylists.length})</span>
+                            </button>
+                            <div className="hidden sm:flex items-center space-x-1.5 bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs">
+                                <i className="fa-solid fa-brain text-emerald-400"></i>
+                                <select value={level} onChange={(e) => setLevel(e.target.value)} className="bg-transparent text-slate-100 focus:outline-none cursor-pointer">
+                                    <option value="beginner" className="bg-slate-900">Beginner</option>
+                                    <option value="intermediate" className="bg-slate-900">Intermediate</option>
+                                    <option value="advanced" className="bg-slate-900">Exam / Interview</option>
+                                </select>
+                            </div>
+                            <div className="relative">
+                                <button onClick={() => setIsLangMenuOpen(!isLangMenuOpen)} className="flex items-center space-x-1.5 bg-slate-800 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-100">
+                                    <i className="fa-solid fa-language text-blue-400"></i><span>({selectedLanguages.length})</span>
+                                </button>
+                                {isLangMenuOpen && (
+                                    <div className="absolute right-0 mt-2 w-64 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl p-3 z-50">
+                                        <div className="flex justify-between mb-2 pb-2 border-b border-slate-800 text-xs"><span className="font-semibold">Languages</span><button onClick={() => setIsLangMenuOpen(false)} className="text-blue-400">Done</button></div>
+                                        <div className="max-h-56 overflow-y-auto space-y-1">
+                                            {LANGUAGES.map(l => (
+                                                <label key={l.code} className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-800 cursor-pointer text-xs">
+                                                    <input type="checkbox" checked={selectedLanguages.includes(l.code)} onChange={() => toggleLanguage(l.code)} className="accent-emerald-500" />
+                                                    <span>{l.label}</span>
+                                                </label>
+                                            ))}
+                                        </div>
+                                        {selectedLanguages.length > 1 && (
+                                            <div className="mt-2 pt-2 border-t border-slate-800 text-xs">
+                                                <span className="text-slate-400 block mb-1">Active AI Language:</span>
+                                                <select value={activeLanguage} onChange={(e) => setActiveLanguage(e.target.value)} className="w-full bg-slate-950 border border-slate-700 rounded-lg px-2 py-1">
+                                                    {selectedLanguages.map(c => <option key={c} value={c}>{getLangLabel(c)}</option>)}
+                                                </select>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                            <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-xl pl-2 pr-1.5 py-1">
+                                <span className="w-6 h-6 rounded-lg bg-gradient-to-br from-blue-600 to-emerald-500 text-white font-bold text-[10px] flex items-center justify-center shrink-0">{initials}</span>
+                                <span className="hidden md:inline text-xs font-medium text-slate-200 max-w-[110px] truncate" title={user.email}>{user.full_name}</span>
+                                <button onClick={handleLogoutClick} className="text-[11px] bg-slate-800 hover:bg-red-600/80 text-slate-300 hover:text-white px-2 py-1 rounded-lg transition" title="Sign Out">
+                                    <i className="fa-solid fa-right-from-bracket"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </header>
+
+                    {resumeBanner && activeSpace === "skill" && (
+                        <div className="bg-gradient-to-r from-blue-950/90 to-emerald-950/90 border-b border-emerald-500/30 px-4 py-1.5 flex items-center justify-between text-xs shrink-0">
+                            <span className="text-slate-200 truncate"><i className="fa-solid fa-clock-rotate-left text-emerald-400 mr-2"></i><strong>Resumed:</strong> {resumeBanner.skill}{resumeBanner.videoTitle ? (" — " + resumeBanner.videoTitle) : ""} ({completedVideos.length} done • {studyMinutes}m)</span>
+                            <button onClick={() => setResumeBanner(null)} className="text-slate-400 hover:text-white ml-2">✕</button>
+                        </div>
+                    )}
+
+                    <div className="flex-1 min-h-0 flex overflow-hidden relative">
+                        <aside className={"bg-slate-900/95 border-r border-slate-800 flex flex-col justify-between transition-all duration-200 shrink-0 " + (sidebarOpen ? "w-60" : "w-16")}>
+                            <div className="p-2.5 space-y-3 overflow-y-auto flex-1">
+                                <div className="space-y-1">
+                                    {sidebarOpen ? (
+                                        <button onClick={() => setFileMenuOpen(!fileMenuOpen)} className="w-full flex items-center justify-between px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-blue-400">
+                                            <span><i className="fa-solid fa-file-pdf mr-1.5"></i>1. File Study Space</span>
+                                            <i className={"fa-solid fa-chevron-" + (fileMenuOpen ? "down" : "right") + " text-[10px]"}></i>
+                                        </button>
+                                    ) : <div className="text-center text-[9px] font-bold text-blue-400 uppercase pb-0.5">File</div>}
+                                    {(fileMenuOpen || !sidebarOpen) && FILE_NAV.map(item => (
+                                        <button key={item.id} onClick={() => navigateTo("file", item.id)} title={"File Study: " + item.label} className={"w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs transition " + (activeSpace === "file" && fileView === item.id ? "bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-semibold shadow-md" : "text-slate-400 hover:bg-slate-800 hover:text-slate-100")}>
+                                            <i className={"fa-solid " + item.icon + " w-4 text-center shrink-0"}></i>
+                                            {sidebarOpen && <span className="truncate">{item.label}</span>}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="border-t border-slate-800/80"></div>
+                                <div className="space-y-1">
+                                    {sidebarOpen ? (
+                                        <button onClick={() => setSkillMenuOpen(!skillMenuOpen)} className="w-full flex items-center justify-between px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                                            <span><i className="fa-solid fa-laptop-code mr-1.5"></i>2. Skill Lab</span>
+                                            <i className={"fa-solid fa-chevron-" + (skillMenuOpen ? "down" : "right") + " text-[10px]"}></i>
+                                        </button>
+                                    ) : <div className="text-center text-[9px] font-bold text-emerald-400 uppercase pb-0.5">Skill</div>}
+                                    {(skillMenuOpen || !sidebarOpen) && SKILL_NAV.map(item => (
+                                        <button key={item.id} onClick={() => navigateTo("skill", item.id)} title={"Skill Lab: " + item.label} className={"w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-left text-xs transition " + (activeSpace === "skill" && skillView === item.id ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-semibold shadow-md" : "text-slate-400 hover:bg-slate-800 hover:text-slate-100")}>
+                                            <i className={"fa-solid " + item.icon + " w-4 text-center shrink-0"}></i>
+                                            {sidebarOpen && <span className="truncate">{item.label}</span>}
+                                        </button>
+                                    ))}
+                                </div>
+                                <div className="border-t border-slate-800/80"></div>
+                                <button onClick={() => { setPlaylistFilter("both"); setActiveSpace("playlists"); }} title="Playlists" className={"w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition " + (activeSpace === "playlists" ? "bg-gradient-to-r from-blue-600 to-emerald-600 text-white shadow-lg" : "bg-slate-950 border border-slate-800 text-slate-200 hover:border-blue-500/60")}>
+                                    <span className="flex items-center gap-2.5 min-w-0"><i className="fa-solid fa-list-check w-4 text-center shrink-0"></i>{sidebarOpen && <span className="truncate">Playlists</span>}</span>
+                                    {sidebarOpen && <span className="text-[10px] bg-black/30 px-2 py-0.5 rounded-full">{savedPlaylists.length}</span>}
+                                </button>
+                                {sidebarOpen && (
+                                    <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-xl space-y-1 text-[10px]">
+                                        <div className="flex justify-between"><span className="text-slate-400">Study Time</span><span className="text-emerald-400 font-bold">{studyMinutes}m</span></div>
+                                        <div className="flex justify-between text-slate-300"><span>Videos Done</span><span className="font-mono text-blue-300">{completedVideos.length}</span></div>
+                                    </div>
+                                )}
+                            </div>
+                            <div className="p-2.5 border-t border-slate-800">
+                                <button onClick={() => setChatOpen(!chatOpen)} className={"w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-semibold " + (chatOpen ? "bg-emerald-600 text-white" : "bg-slate-800 text-blue-300 border border-slate-700")}>
+                                    <i className="fa-solid fa-robot"></i>{sidebarOpen && <span>{chatOpen ? "Hide Bot" : (botIsPdf ? "PDF Doubt Buddy" : "AI Tech Mentor")}</span>}
+                                </button>
+                            </div>
+                        </aside>
+
+                        <main className="flex-1 min-h-0 p-3.5 overflow-hidden flex flex-col">
+                            {activeSpace === "file" && fileView === "topics_video" && renderFileTopicsAndVideos()}
+                            {activeSpace === "file" && fileView === "video_notes" && (
+                                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5 overflow-y-auto lg:overflow-hidden">
+                                    <div className="lg:col-span-7 min-h-0 h-[560px] lg:h-full">{renderVideoPlayerSection("file", { showCodingTask: false, showScratchpad: false })}</div>
+                                    <div className="lg:col-span-5 min-h-0 h-[560px] lg:h-full">{renderHandwrittenNotesPanel()}</div>
+                                </div>
+                            )}
+                            {activeSpace === "file" && fileView === "video" && <div className="flex-1 min-h-0 max-w-5xl w-full mx-auto">{renderVideoPlayerSection("file", { isFullVideo: true, showCodingTask: false, showScratchpad: false })}</div>}
+                            {activeSpace === "file" && fileView === "notes" && <div className="flex-1 min-h-0 max-w-5xl w-full mx-auto">{renderHandwrittenNotesPanel()}</div>}
+
+                            {activeSpace === "skill" && skillView === "video_code" && (
+                                <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-3.5 overflow-y-auto lg:overflow-hidden">
+                                    {renderVideoPlayerSection("skill", { showCodingTask: true, showScratchpad: true })}
+                                    {renderCodePanel()}
+                                </div>
+                            )}
+                            {activeSpace === "skill" && skillView === "code_lab" && <div className="flex-1 min-h-0 max-w-6xl w-full mx-auto">{renderCodePanel()}</div>}
+                            {activeSpace === "skill" && skillView === "video" && <div className="flex-1 min-h-0 max-w-5xl w-full mx-auto">{renderVideoPlayerSection("skill", { isFullVideo: true, showCodingTask: true, showScratchpad: true })}</div>}
+                            {activeSpace === "skill" && skillView === "roadmap" && renderRoadmapAndProgress()}
+
+                            {activeSpace === "playlists" && renderPlaylistsWindow()}
+                        </main>
+                    </div>
+
+                    {!chatOpen ? (
+                        <button onClick={() => setChatOpen(true)} className={"fixed bottom-5 right-5 z-50 text-white shadow-2xl rounded-full px-4 py-3 flex items-center gap-2.5 text-xs font-bold transition transform hover:scale-105 border border-white/15 " + (botIsPdf ? "bg-gradient-to-r from-blue-600 to-indigo-600" : "bg-gradient-to-r from-blue-600 to-emerald-500")}>
+                            <i className="fa-solid fa-robot text-base"></i><span>{botIsPdf ? "PDF Doubt Buddy" : "AI Tech Mentor"}</span>
+                        </button>
+                    ) : (
+                        <div className={"fixed bottom-5 right-5 z-50 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl flex flex-col overflow-hidden transition-all duration-200 " + (chatExpanded ? "w-[92vw] sm:w-[560px] h-[78vh]" : "w-[92vw] sm:w-[400px] h-[540px]")}>
+                            <div className={"px-3.5 py-2.5 flex items-center justify-between text-white shrink-0 " + (botIsPdf ? "bg-gradient-to-r from-blue-600 to-indigo-600" : "bg-gradient-to-r from-blue-600 to-emerald-600")}>
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <i className="fa-solid fa-robot"></i>
+                                    <div className="min-w-0">
+                                        <div className="text-xs font-bold">{botIsPdf ? "PDF Doubt Buddy" : "AI Tech Mentor"}</div>
+                                        <div className="text-[10px] text-blue-100 truncate">{botIsPdf ? ("Whole-PDF + Topic Links • " + getLangLabel(activeLanguage)) : ("Synced with Skill Lab & " + codeLang.toUpperCase())}</div>
+                                    </div>
+                                </div>
+                                <div className="flex gap-1.5 shrink-0">
+                                    <button onClick={() => setChatExpanded(!chatExpanded)} className="p-1.5 rounded-lg hover:bg-black/20 text-xs"><i className={"fa-solid " + (chatExpanded ? "fa-compress" : "fa-expand")}></i></button>
+                                    <button onClick={() => setChatOpen(false)} className="p-1.5 rounded-lg hover:bg-black/20 text-xs"><i className="fa-solid fa-minus"></i></button>
+                                </div>
+                            </div>
+
+                            <div className="px-2.5 py-1.5 bg-slate-900 border-b border-slate-800 flex gap-1.5 overflow-x-auto shrink-0">
+                                {botIsPdf ? (
+                                    <>
+                                        <button onClick={() => sendPdfQuestion("Summarize ALL units in my PDF unit-by-unit and list every related YouTube video for each topic.")} className="text-[10px] bg-slate-800 hover:bg-slate-700 text-blue-300 px-2.5 py-1 rounded-lg whitespace-nowrap">Summarize All Units + Videos</button>
+                                        <button onClick={() => sendPdfQuestion("Give me the most important exam questions unit-wise from the whole PDF with detailed answers and YouTube links.")} className="text-[10px] bg-slate-800 hover:bg-slate-700 text-emerald-300 px-2.5 py-1 rounded-lg whitespace-nowrap">Unit-Wise Exam Qs</button>
+                                    </>
+                                ) : (
+                                    <>
+                                        <button onClick={() => sendMentorQuestion("Explain the main concept from this video with a simple analogy.")} className="text-[10px] bg-slate-800 text-blue-300 px-2.5 py-1 rounded-lg whitespace-nowrap">Explain Video</button>
+                                        <button onClick={() => sendMentorQuestion(codeError ? "Explain my terminal error and fix my code." : "Review my code for bugs and complexity.")} className="text-[10px] bg-slate-800 text-emerald-300 px-2.5 py-1 rounded-lg whitespace-nowrap">{codeError ? "Fix Error" : "Review Code"}</button>
+                                    </>
+                                )}
+                            </div>
+
+                            <div className="flex-1 min-h-0 p-3 overflow-y-auto space-y-3 bg-slate-950/85">
+                                {activeMessages.map((msg, idx) => (
+                                    <div key={idx} className={"flex " + (msg.sender === "user" ? "justify-end" : "justify-start")}>
+                                        <div className={"max-w-[92%] p-3 rounded-2xl " + (msg.sender === "user" ? "bg-blue-600 text-white text-xs rounded-br-none" : "bg-slate-800/90 text-slate-100 rounded-bl-none border border-slate-700/70")}>
+                                            {msg.sender === "user" ? msg.text : <MarkdownText text={msg.text} />}
+                                        </div>
+                                    </div>
+                                ))}
+                                {activeChatLoading && <div className="text-xs text-slate-400"><i className="fa-solid fa-spinner fa-spin mr-2"></i>{botIsPdf ? "Reading your PDF & matching YouTube videos..." : "Thinking..."}</div>}
+                                <div ref={floatingChatEndRef} />
+                            </div>
+
+                            <form onSubmit={(e) => { e.preventDefault(); submitFloatingChat(activeChatInput); }} className="p-2.5 bg-slate-900 border-t border-slate-800 flex items-center gap-2 shrink-0">
+                                <input type="text" value={activeChatInput} onChange={(e) => setActiveChatInput(e.target.value)} placeholder={botIsPdf ? "Ask about any unit, page, or topic..." : "Ask about video or code..."} className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs focus:outline-none focus:border-emerald-500 text-slate-100" />
+                                <button type="submit" disabled={activeChatLoading} className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl disabled:opacity-50"><i className="fa-solid fa-paper-plane text-xs"></i></button>
+                            </form>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        function App() {
+            const [token, setToken] = React.useState(() => localStorage.getItem("eduai_jwt") || "");
+            const [user, setUser] = React.useState(null);
+            const [checking, setChecking] = React.useState(true);
+
+            const handleAuthSuccess = (newToken, newUser) => {
+                localStorage.setItem("eduai_jwt", newToken);
+                setToken(newToken);
+                setUser(newUser);
+                setChecking(false);
+            };
+
+            const handleLogout = React.useCallback(() => {
+                localStorage.removeItem("eduai_jwt");
+                setToken("");
+                setUser(null);
+                setChecking(false);
+            }, []);
+
+            React.useEffect(() => {
+                if (!token) {
+                    setChecking(false);
+                    return;
+                }
+                fetch(API_BASE + "/api/auth/me", { headers: { Authorization: "Bearer " + token } })
+                    .then(res => res.ok ? res.json() : Promise.reject())
+                    .then(data => { setUser(data.user); setChecking(false); })
+                    .catch(() => handleLogout());
+            }, [token, handleLogout]);
+
+            if (checking) {
+                return (
+                    <div className="h-screen w-screen bg-slate-950 flex flex-col items-center justify-center gap-3 text-slate-400 text-xs">
+                        <i className="fa-solid fa-spinner fa-spin text-2xl text-emerald-400"></i>
+                        <span>Verifying session...</span>
+                    </div>
+                );
+            }
+
+            if (!token || !user) {
+                return <AuthScreen onAuthenticated={handleAuthSuccess} />;
+            }
+
+            return <Workspace key={user.id} token={token} user={user} onLogout={handleLogout} />;
+        }
+
+        ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+    </script>
+</body>
+
+</html>

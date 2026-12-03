@@ -1,0 +1,13 @@
+﻿backend/venv/
+venv/
+__pycache__/
+*.pyc
+backend/eduai.db
+backend/eduai.db-shm
+backend/eduai.db-wal
+backend/.jwt_secret
+backend/user_progress.json
+backend/chroma_db/
+backend/generated_videos/
+backend/temp_*.pdf
+.env

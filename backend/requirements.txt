@@ -1,0 +1,12 @@
+fastapi
+uvicorn
+python-multipart
+pypdf
+chromadb
+sentence-transformers
+yt-dlp
+edge-tts
+deep-translator
+Pillow
+moviepy
+requests
